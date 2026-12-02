@@ -261,6 +261,8 @@ export interface Service {
   name: string;
   category: string;
   sellPrice: number;
+  // Custo fixo por servico (material + tecnico). So o ERP ve; congelado na venda (migration 20261215).
+  costPrice: number;
   isActive: boolean;
   // NFS-e Nacional: codigo de tributacao nacional (6 digitos), NBS (9), codigo municipal e texto da nota.
   nfseServiceCode?: string;

@@ -103,7 +103,7 @@ export const inScope = (unitId: string, scope: string) => scope === CONSOLIDATED
 
 /**
  * Custo das mercadorias de uma venda, a partir do custo congelado em cada item.
- * - Servico: custo zero.
+ * - Servico: custo fixo do cadastro congelado na venda (zero nas vendas antigas).
  * - Produto sem costTotal (venda anterior a 2.7b): custo desconhecido.
  * - Lancamento manual sem itens (Financeiro > Registro de Vendas): custo desconhecido.
  */
@@ -115,7 +115,11 @@ export function saleCost(sale: Sale): { cost: number; missing: boolean } {
   let cost = 0;
   let missing = false;
   items.forEach(item => {
-    if (item.itemType === 'SERVICE') return;
+    if (item.itemType === 'SERVICE') {
+      // Custo do servico congelado na venda (20261215); vendas antigas: zero.
+      if (typeof item.costTotal === 'number' && Number.isFinite(item.costTotal)) cost += item.costTotal;
+      return;
+    }
     if (typeof item.costTotal === 'number' && Number.isFinite(item.costTotal)) {
       cost += item.costTotal;
     } else {

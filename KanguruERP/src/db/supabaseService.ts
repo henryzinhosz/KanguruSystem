@@ -1218,6 +1218,7 @@ export const supabaseService = {
       name: service.name,
       category: service.category,
       sellPrice: Number(service.sell_price),
+      costPrice: Number(service.cost_price ?? 0),
       isActive: service.is_active,
       nfseServiceCode: service.nfse_service_code ?? undefined,
       nfseNbsCode: service.nfse_nbs_code ?? undefined,
@@ -1233,6 +1234,7 @@ export const supabaseService = {
       name: service.name.trim(),
       category: service.category.trim(),
       sell_price: service.sellPrice,
+      cost_price: service.costPrice,
       is_active: service.isActive,
       // Dados da NFS-e (migration 20261113): so envia quando a tela trabalhou com eles.
       ...(service.nfseServiceCode !== undefined ? {
