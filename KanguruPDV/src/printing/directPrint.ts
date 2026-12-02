@@ -1,5 +1,5 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
-import { itemWarranty } from '../app/receiptPrint';
+import { itemCondition, itemWarranty } from '../app/receiptPrint';
 import { itemDetails } from '../services/supabase/itemDetails';
 import type { PosSaleReceipt } from '../services/supabase/sales';
 import type { PosStoreProfile } from '../services/supabase/terminal';
@@ -113,6 +113,8 @@ async function davVia(doc: EscPos, receipt: PosSaleReceipt, store: PosStoreProfi
     if (item.serials.length) doc.line(`  S/N ${item.serials.join(', ')}`);
     const parts = itemDetails(item.itemSku);
     if (parts) doc.line(`  ${parts}`);
+    const condition = item.itemType === 'PRODUCT' ? itemCondition(item.itemSku) : null;
+    if (condition) doc.line(`  ${condition}`);
     const warranty = item.itemType === 'PRODUCT' ? itemWarranty(item.itemSku) : null;
     if (warranty) doc.line(`  Garantia: ${warranty}`);
   });

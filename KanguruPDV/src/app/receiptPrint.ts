@@ -1,6 +1,12 @@
 import { itemDetails, loadItemDetails } from '../services/supabase/itemDetails';
 import QRCode from 'qrcode';
 import { findProductWarranty, warrantyText } from '../services/supabase/warranties';
+import { conditionLabel, findProductCondition } from '../services/supabase/productConditions';
+
+// Estado do produto para o cupom ("Produto seminovo" / "Produto recondicionado"; novo = nada).
+export function itemCondition(sku: string): string | null {
+  return conditionLabel(findProductCondition({ sku }));
+}
 
 // Garantia do produto para o cupom (dias ou meses, conforme o cadastro).
 export function itemWarranty(sku: string): string | null {
@@ -226,6 +232,7 @@ export function buildHtml(receipt: PosSaleReceipt, store: PosStoreProfile | null
     <div class="sub">${money(item.quantity)} x R$ ${money(item.unitPrice)} R$${item.discountPercent > 0 ? ` &nbsp;(desc. ${money(item.discountPercent)}%)` : ''}</div>
     ${item.serials.length ? `<div class="sub">S/N ${e(item.serials.join(', '))}</div>` : ''}
     ${itemDetails(item.itemSku) ? `<div class="sub">${e(itemDetails(item.itemSku) ?? '')}</div>` : ''}
+    ${item.itemType === 'PRODUCT' && itemCondition(item.itemSku) ? `<div class="sub">${e(itemCondition(item.itemSku) ?? '')}</div>` : ''}
     ${item.itemType === 'PRODUCT' && itemWarranty(item.itemSku) ? `<div class="sub">Garantia: ${e(itemWarranty(item.itemSku) ?? '')}</div>` : ''}`).join('');
 
   const storeLines = [

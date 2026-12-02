@@ -104,9 +104,18 @@ export default function App() {
     setFinanceiroKey(key => key + 1);
     setActiveTab(isCashTab(target) ? 'caixa' : 'financeiro');
   };
+  // Fornecedores: aba inicial quando vem do sino (ex.: Rastreios).
+  const [adminSection, setAdminSection] = useState<'contas' | 'catalogos' | 'rastreios'>('contas');
+  const [adminKey, setAdminKey] = useState(0);
   const navigateFromAlert = (target: Exclude<AttentionTarget, null>) => {
     if (target === "contas" || target === "areceber" || target === "recebimentos") {
       openFinanceTab(target);
+      return;
+    }
+    if (target === 'rastreios') {
+      setAdminSection('rastreios');
+      setAdminKey(key => key + 1);
+      setActiveTab('admin');
       return;
     }
     setFinanceiroTab(undefined);
@@ -438,7 +447,9 @@ export default function App() {
           )}
 
           {tab === 'admin' && (
-            <AdminToolsView 
+            <Fragment key={adminKey}>
+            <AdminToolsView
+              initialSection={adminSection}
               currentUser={currentUser}
               products={products}
               inventory={inventory}
@@ -448,6 +459,7 @@ export default function App() {
               editSupplier={editSupplier}
               deleteSupplier={deleteSupplier}
             />
+            </Fragment>
           )}
 
           {tab === 'agencia' && (

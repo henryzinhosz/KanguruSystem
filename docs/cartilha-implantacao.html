@@ -14,8 +14,12 @@
   p { margin: 4px 0 8px; }
   ol, ul { margin: 4px 0 8px; padding-left: 22px; }
   li { margin: 3px 0; }
-  .part { page-break-before: always; }
-  .cover { height: 250mm; display: flex; flex-direction: column; justify-content: center; }
+  /* As partes seguem uma depois da outra (sem pagina nova obrigatoria) para nao sobrar pagina quase vazia. */
+  .part { margin-top: 22px; }
+  .part > h2 { page-break-before: auto; }
+  h3 + ol, h3 + ul, h3 + p, h3 + table { page-break-before: avoid; }
+  li { page-break-inside: avoid; }
+  .cover { page-break-after: always; height: 250mm; display: flex; flex-direction: column; justify-content: center; }
   .cover .tag { color: var(--muted); font-size: 12pt; }
   .cover .order { margin-top: 26px; border: 1.5px solid var(--line); border-radius: 8px; padding: 14px 18px; }
   .cover .order div { padding: 5px 0; font-size: 12pt; }
@@ -57,14 +61,14 @@
     <tr><td>Razão social, nome fantasia, CNPJ, inscrição estadual, endereço completo, telefone e Instagram da loja</td><td>Saem no cupom e na nota. Cadastro da loja no ERP.</td></tr>
     <tr><td>E-mail do dono (vai ser o login de administrador)</td><td>Criação do cliente no UCP.</td></tr>
     <tr><td><b>Certificado digital A1</b> do CNPJ (arquivo .pfx + senha)</td><td>Emissão de notas. Vai para a Focus, <b>nunca</b> para o nosso sistema. Compra em certificadora (Serasa, Certisign, Valid etc.).</td></tr>
-    <tr><td><b>CSC + ID do token</b> de homologação e de produção</td><td>NFC-e. Gerado no portal da Sefaz-RJ, normalmente pelo contador. Vai para a Focus.</td></tr>
+    <tr><td><b>CSC + ID do token</b> de homologação e de produção</td><td>NFC-e. Gerado no portal da Sefaz do estado da loja (ex.: Sefaz-RS para Novo Hamburgo), normalmente pelo contador. Vai para a Focus.</td></tr>
     <tr><td>Inscrição municipal</td><td>Só se a loja for emitir nota de serviço (NFS-e).</td></tr>
     <tr><td>Regime tributário e dados fiscais dos produtos (NCM, origem, CSOSN, ICMS, total de tributos)</td><td>Conferidos pelo contador do franqueado. Cadastro dos produtos no ERP.</td></tr>
     <tr><td>Lista de vendedores (nome e código de 2 dígitos)</td><td>Toda venda no PDV pede o código do vendedor.</td></tr>
     <tr><td>Computador do caixa com Windows 10/11 64 bits, internet e impressora térmica 80 mm instalada</td><td>PDV. Leitor de código de barras USB é opcional (funciona como teclado).</td></tr>
   </table>
-  <div class="box warn"><b class="t">Decisão pendente: quem contrata a Focus NFe?</b>
-    (A) o franqueado abre a conta dele e paga direto, ou (B) você inclui o CNPJ dele na sua conta e repassa o custo na mensalidade. Defina antes do primeiro franqueado (ver Parte 4).</div>
+  <div class="box"><b class="t">Focus NFe: a Kanguru contrata.</b>
+    O CNPJ do franqueado entra na <b>sua</b> conta da Focus e o custo vai embutido na mensalidade dele (ver Parte 4). O franqueado só entrega o certificado A1 e o CSC.</div>
 </section>
 
 <!-- ======================= PARTE 1: UCP ======================= -->
@@ -230,15 +234,17 @@
   <h2>Parte 4 · Focus NFe (nota fiscal do franqueado)</h2>
   <p>Cada CNPJ é uma <b>empresa própria dentro da Focus</b>, com o certificado e as chaves dela. No Kanguru, a chave da Focus é <b>por loja</b> e só você cadastra, pelo UCP. O certificado e o CSC ficam só na Focus, nunca no nosso sistema.</p>
 
-  <h3>4.1 Quem contrata</h3>
+  <h3>4.1 Quem contrata: a Kanguru</h3>
   <ul>
-    <li><b>(A)</b> o franqueado cria a conta dele na Focus e paga direto; ou</li>
-    <li><b>(B)</b> você inclui o CNPJ dele na sua conta (plano por CNPJ) e repassa o custo na mensalidade. Pergunte à Focus se há plano de revenda/parceiro.</li>
+    <li>Cada CNPJ novo entra na <b>sua conta da Focus</b>, que cobra por CNPJ. Antes do 1º franqueado, pergunte à Focus se há <b>plano de revenda/parceiro</b> (preço menor por CNPJ ou cobrança única).</li>
+    <li>Some o custo da Focus por CNPJ ao <b>Valor</b> da mensalidade no UCP (Parte 1 › Cobrança). Deixe isso escrito no contrato com o franqueado.</li>
+    <li>Peça ao franqueado uma <b>autorização por escrito</b> para você usar o certificado A1 dele na Focus. O certificado continua sendo dele e vence todo ano: anote a data e cobre a renovação.</li>
+    <li>Se o franqueado sair da rede: remova a empresa da sua conta da Focus e tire a chave da loja no UCP.</li>
   </ul>
 
   <h3>4.2 Cadastrar a empresa na Focus</h3>
   <ol>
-    <li>No painel da Focus, cadastre a <b>nova empresa</b>: CNPJ, razão social, inscrição estadual, endereço e regime tributário (Simples Nacional).</li>
+    <li>No painel da <b>sua conta</b> da Focus, cadastre a <b>nova empresa</b>: CNPJ, razão social, inscrição estadual, endereço e regime tributário (Simples Nacional).</li>
     <li>Envie o <b>certificado A1</b> (.pfx) e a senha dele.</li>
     <li>Ative a <b>NFC-e</b> e cadastre o <b>CSC e o ID do token de homologação</b>.</li>
     <li>Se for usar devolução com nota: ative a <b>NF-e</b> (série e próximo número).</li>
@@ -302,7 +308,8 @@
   </ul>
   <h3>Focus NFe</h3>
   <ul class="check">
-    <li>Empresa cadastrada com certificado A1 e CSC</li>
+    <li>Empresa cadastrada na sua conta da Focus com certificado A1 e CSC</li>
+    <li>Custo da Focus somado à mensalidade no UCP e vencimento do certificado anotado</li>
     <li>Token colado no UCP em homologação e nota de teste autorizada</li>
     <li>Produção ligada e primeira nota real conferida</li>
   </ul>
