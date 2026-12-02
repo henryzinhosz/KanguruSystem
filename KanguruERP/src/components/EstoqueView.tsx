@@ -28,7 +28,7 @@ import DeleteProductModal from './DeleteProductModal';
 import LoosePartsPendingPanel from './LoosePartsPendingPanel';
 
 // Categorias de produto (lista da loja; 2026-11-06).
-const PRODUCT_CATEGORIES = ['Carregadores', 'Cabos', 'Adaptadores', 'Fones', 'Periféricos', 'Videogames', 'Celulares', 'Geek', 'Peças', 'Computadores', 'PCs montados', 'Cards', 'Outros'];
+const PRODUCT_CATEGORIES = ['Carregadores', 'Cabos', 'Adaptadores', 'Fones', 'Caixas de som', 'Periféricos', 'Videogames', 'Celulares', 'Geek', 'Peças', 'Computadores', 'PCs montados', 'Cards', 'Acessórios', 'Mobilidade', 'Outros'];
 
 // Estoque minimo padrao quando o produto nao tem um definido (mesmo valor do Dashboard).
 const DEFAULT_MIN_STOCK = 2;
@@ -275,6 +275,16 @@ export default function EstoqueView({
   const loosePending = products.filter(p => p.loosePart && p.costPending && !p.archivedAt && totalStockAllStores(p.id) <= 0);
   const looseUnsold = products.filter(p => p.loosePart && p.costPending && !p.archivedAt && totalStockAllStores(p.id) > 0);
   const hiddenCount = products.filter(isHiddenProduct).length;
+  const visibleProducts = products.filter(p => showArchived || !isHiddenProduct(p));
+  // Seletor de categoria: as da lista padrao primeiro (na ordem), depois qualquer outra que exista nos produtos.
+  const categoryCounts = new Map<string, number>();
+  visibleProducts.forEach(p => categoryCounts.set(p.category || 'Outros', (categoryCounts.get(p.category || 'Outros') || 0) + 1));
+  const categoryOptions = [...categoryCounts.entries()].sort(([a], [b]) => {
+    const ia = PRODUCT_CATEGORIES.indexOf(a);
+    const ib = PRODUCT_CATEGORIES.indexOf(b);
+    if (ia !== -1 || ib !== -1) return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
+    return a.localeCompare(b, 'pt-BR');
+  });
   const filteredProducts = products.filter(p => {
     if (!showArchived && isHiddenProduct(p)) return false;
     const matchesSearch = p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -825,21 +835,15 @@ export default function EstoqueView({
                 className="w-full bg-slate-50 text-slate-800 text-xs rounded-lg pl-9 pr-4 py-2.5 border border-slate-200 outline-none focus:ring-1 focus:ring-blue-500 font-semibold"
               />
             </div>
-            <div className="flex gap-2 flex-wrap">
-              {['Todas', ...PRODUCT_CATEGORIES.filter(category => products.some(product => product.category === category))].map(cat => (
-                <button
-                  key={cat}
-                  onClick={() => setCategoryFilter(cat)}
-                  className={`px-3 py-1.5 text-xs rounded-lg font-semibold transition border ${
-                    categoryFilter === cat
-                      ? 'bg-blue-50 text-blue-700 border-blue-200'
-                      : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                  }`}
-                >
-                  {cat}
-                </button>
-              ))}
-            </div>
+            <select
+              aria-label="Filtrar por categoria"
+              value={categoryFilter}
+              onChange={event => setCategoryFilter(event.target.value)}
+              className="w-full md:w-64 bg-slate-50 text-slate-800 text-xs rounded-lg px-3 py-2.5 border border-slate-200 outline-none focus:ring-1 focus:ring-blue-500 font-semibold"
+            >
+              <option value="Todas">Todas as categorias ({visibleProducts.length})</option>
+              {categoryOptions.map(([category, count]) => <option key={category} value={category}>{category} ({count})</option>)}
+            </select>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 px-1">
