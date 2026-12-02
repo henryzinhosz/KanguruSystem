@@ -24,6 +24,7 @@ import { CSOSNS, ICMS_CSTS, ICMS_ORIGINS, productFiscalError } from '../db/fisca
 import ValueInput from './ValueInput';
 import LabelPrintModal, { LabelRequest } from './LabelPrintModal';
 import MergeProductsModal from './MergeProductsModal';
+import DeleteProductModal from './DeleteProductModal';
 import LoosePartsPendingPanel from './LoosePartsPendingPanel';
 
 // Categorias de produto (lista da loja; 2026-11-06).
@@ -63,7 +64,8 @@ import {
   Calendar,
   Layers,
   ArrowRight,
-  Pencil
+  Pencil,
+  Trash2
 } from 'lucide-react';
 
 interface EstoqueViewProps {
@@ -139,6 +141,8 @@ export default function EstoqueView({
   // Arquivados (juntados a outro produto) e PCs de orcamento ja vendidos ficam escondidos.
   const [showArchived, setShowArchived] = useState(false);
   const [mergeOpen, setMergeOpen] = useState(false);
+  const [deleting, setDeleting] = useState<Product | null>(null);
+  const [deleteNotice, setDeleteNotice] = useState('');
   const activeProducts = products.filter(product => !product.archivedAt);
   
   // UI Tabs inside Estoque
@@ -842,7 +846,7 @@ export default function EstoqueView({
             <label className="flex items-center gap-1.5 text-xs text-slate-600 font-semibold">
               <input type="checkbox" checked={showArchived} onChange={event => setShowArchived(event.target.checked)} />
               Mostrar arquivados ({hiddenCount})
-              <span className="font-normal text-slate-400">· produtos juntados a outro e PCs de orçamento já vendidos</span>
+              <span className="font-normal text-slate-400">· excluídos com histórico, juntados a outro e PCs de orçamento já vendidos</span>
             </label>
             {isAdmin && (
               <button type="button" onClick={() => setMergeOpen(true)} className="px-3 py-1.5 text-xs font-bold rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50">
@@ -852,6 +856,7 @@ export default function EstoqueView({
           </div>
 
           {inlineError && <p role="alert" className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg p-3">{inlineError}</p>}
+          {deleteNotice && <p role="status" className="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg p-3">{deleteNotice}</p>}
           {/* Lista do catalogo: um produto por linha */}
           <div className="grid grid-cols-1 gap-5 bg-slate-200/60 p-4 rounded-2xl">
             {filteredProducts.map(p => {
@@ -900,6 +905,11 @@ export default function EstoqueView({
                           <button type="button" onClick={() => setLabelRequest({ title: 'Imprimir etiquetas', product: p })} title="Imprimir etiquetas" aria-label={`Imprimir etiquetas de ${p.name}`} className="p-1 text-slate-500 rounded hover:bg-slate-100">
                             <Tag className="w-3.5 h-3.5" />
                           </button>
+                          {isAdmin && (
+                            <button type="button" onClick={() => { setDeleteNotice(''); setDeleting(p); }} title="Excluir produto" aria-label={`Excluir ${p.name}`} className="p-1 text-rose-600 rounded hover:bg-rose-50">
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                           {(!p.ncm || !p.icmsOrigin || !(p.csosn || p.icmsCst)) && <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-100" title="Sem os dados fiscais a NFC-e é recusada: edite o produto">DADOS FISCAIS PENDENTES</span>}
                         </h3>
                         <p className="text-xs text-slate-400 font-mono mt-0.5">Código: {p.sku}</p>
@@ -1880,6 +1890,19 @@ export default function EstoqueView({
           inventory={inventory}
           onMerge={mergeProducts}
           onClose={() => setMergeOpen(false)}
+        />
+      )}
+      {deleting && (
+        <DeleteProductModal
+          productId={deleting.id}
+          productName={deleting.name}
+          onClose={() => setDeleting(null)}
+          onDone={async mode => {
+            const name = deleting.name;
+            setDeleting(null);
+            setDeleteNotice(mode === 'APAGAR' ? `"${name}" foi apagado.` : `"${name}" foi arquivado e o estoque zerado.`);
+            await onStockChanged();
+          }}
         />
       )}
     </div>

@@ -16,7 +16,7 @@ interface ServicosViewProps {
 }
 
 const emptyForm = {
-  sku: '', name: '', category: 'Serviço adicional', sellPrice: 0, isActive: true,
+  sku: '', name: '', category: 'Serviço adicional', sellPrice: 0, costPrice: 0, isActive: true,
   nfseServiceCode: '', nfseNbsCode: '', nfseMunicipalCode: '', nfseDescription: ''
 };
 
@@ -48,6 +48,10 @@ export default function ServicosView({ services, saveService, deleteService, wor
       setError('Informe nome e preço válido para o serviço.');
       return;
     }
+    if (form.costPrice < 0) {
+      setError('O custo não pode ser negativo.');
+      return;
+    }
     if ((form.nfseServiceCode && !/^\d{6}$/.test(form.nfseServiceCode)) || (form.nfseNbsCode && !/^\d{9}$/.test(form.nfseNbsCode))) {
       setError('Código de tributação nacional tem 6 dígitos (ex.: 14.02.01) e o NBS tem 9 dígitos (ex.: 1.2001.30.00).');
       return;
@@ -73,6 +77,7 @@ export default function ServicosView({ services, saveService, deleteService, wor
       name: service.name,
       category: service.category,
       sellPrice: service.sellPrice,
+      costPrice: service.costPrice,
       isActive: service.isActive,
       nfseServiceCode: service.nfseServiceCode || '',
       nfseNbsCode: service.nfseNbsCode || '',
@@ -114,7 +119,7 @@ export default function ServicosView({ services, saveService, deleteService, wor
           <div className="overflow-x-auto">
             <table className="w-full text-xs text-left">
               <thead className="bg-slate-50 text-slate-500 uppercase text-[10px]">
-                <tr><th className="p-3">Código</th><th className="p-3">Serviço</th><th className="p-3">Categoria</th><th className="p-3 text-right">Preço</th><th className="p-3">Situação</th><th className="p-3 text-right">Ações</th></tr>
+                <tr><th className="p-3">Código</th><th className="p-3">Serviço</th><th className="p-3">Categoria</th><th className="p-3 text-right">Custo</th><th className="p-3 text-right">Preço</th><th className="p-3">Situação</th><th className="p-3 text-right">Ações</th></tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {services.map(service => (
@@ -125,6 +130,7 @@ export default function ServicosView({ services, saveService, deleteService, wor
                       {!nfseComplete(service) && <span className="ml-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-100" title="Sem os códigos da NFS-e o serviço não sai em nota fiscal">DADOS FISCAIS PENDENTES</span>}
                     </td>
                     <td className="p-3 text-slate-600">{service.category}</td>
+                    <td className="p-3 text-right font-mono text-slate-500">{service.costPrice > 0 ? currency.format(service.costPrice) : '—'}</td>
                     <td className="p-3 text-right font-mono font-bold">{currency.format(service.sellPrice)}</td>
                     <td className="p-3"><span className={`px-2 py-1 rounded text-[10px] font-bold ${service.isActive ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>{service.isActive ? 'ATIVO' : 'INATIVO'}</span></td>
                     <td className="p-3">
@@ -135,7 +141,7 @@ export default function ServicosView({ services, saveService, deleteService, wor
                     </td>
                   </tr>
                 ))}
-                {services.length === 0 && <tr><td colSpan={6} className="p-8 text-center text-slate-400">Nenhum serviço cadastrado.</td></tr>}
+                {services.length === 0 && <tr><td colSpan={7} className="p-8 text-center text-slate-400">Nenhum serviço cadastrado.</td></tr>}
               </tbody>
             </table>
           </div>
@@ -149,6 +155,13 @@ export default function ServicosView({ services, saveService, deleteService, wor
           <label className="block text-xs font-bold text-slate-700">Nome<input required value={form.name} onChange={event => setForm({ ...form, name: event.target.value })} className="mt-1.5 w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 outline-none" /></label>
           <label className="block text-xs font-bold text-slate-700">Categoria<input required value={form.category} onChange={event => setForm({ ...form, category: event.target.value })} className="mt-1.5 w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 outline-none" /></label>
           <label className="block text-xs font-bold text-slate-700">Preço de venda (R$)<ValueInput required value={form.sellPrice || null} onValueChange={value => setForm({ ...form, sellPrice: value ?? 0 })} className="mt-1.5 w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 outline-none" /></label>
+          <label className="block text-xs font-bold text-slate-700">Custo (R$) <span className="font-normal text-slate-400">(opcional)</span>
+            <ValueInput value={form.costPrice || null} onValueChange={value => setForm({ ...form, costPrice: value ?? 0 })} className="mt-1.5 w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 outline-none" />
+            <span className="block mt-1 text-[10px] font-normal text-slate-400">
+              Quanto a loja gasta por serviço (material e técnico). Entra no lucro das vendas novas; o PDV não mostra.
+              {form.sellPrice > 0 && form.costPrice > 0 && ` Margem: ${currency.format(form.sellPrice - form.costPrice)} (${(((form.sellPrice - form.costPrice) / form.sellPrice) * 100).toFixed(0)}%).`}
+            </span>
+          </label>
           <fieldset className="border border-slate-200 rounded-lg p-3 space-y-2">
             <legend className="px-1 text-[10px] font-bold uppercase text-slate-500">Nota fiscal de serviço (NFS-e)</legend>
             <label className="block text-xs font-bold text-slate-700">Tipo de serviço

@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Cartilha de implantação de um franqueado</title>
+<style>
+  @page { size: A4; margin: 16mm 15mm 18mm 15mm; }
+  :root { --blue: #1d4ed8; --ink: #0f172a; --muted: #475569; --line: #cbd5e1; --soft: #eff6ff; --warn: #fef3c7; --warnline: #f59e0b; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Arial, sans-serif; color: var(--ink); font-size: 10.2pt; line-height: 1.4; margin: 0; }
+  h1 { font-size: 24pt; margin: 0 0 6px; color: var(--blue); }
+  h2 { font-size: 16pt; color: #fff; background: var(--blue); padding: 8px 12px; border-radius: 6px; margin: 0 0 12px; page-break-after: avoid; }
+  h3 { font-size: 12pt; color: var(--blue); margin: 16px 0 6px; border-bottom: 1.5px solid var(--line); padding-bottom: 3px; page-break-after: avoid; }
+  p { margin: 4px 0 8px; }
+  ol, ul { margin: 4px 0 8px; padding-left: 22px; }
+  li { margin: 3px 0; }
+  .part { page-break-before: always; }
+  .cover { height: 250mm; display: flex; flex-direction: column; justify-content: center; }
+  .cover .tag { color: var(--muted); font-size: 12pt; }
+  .cover .order { margin-top: 26px; border: 1.5px solid var(--line); border-radius: 8px; padding: 14px 18px; }
+  .cover .order div { padding: 5px 0; font-size: 12pt; }
+  .cover .order b { color: var(--blue); display: inline-block; width: 26px; }
+  .box { border: 1.5px solid var(--line); border-radius: 6px; padding: 8px 12px; margin: 8px 0; page-break-inside: avoid; background: var(--soft); }
+  .warn { background: var(--warn); border-color: var(--warnline); }
+  .box b.t { display: block; margin-bottom: 3px; }
+  .path { font-family: Consolas, monospace; font-size: 9.5pt; background: #e2e8f0; padding: 1px 5px; border-radius: 3px; white-space: nowrap; }
+  table { width: 100%; border-collapse: collapse; margin: 6px 0 10px; font-size: 9.5pt; page-break-inside: avoid; }
+  th, td { border: 1px solid var(--line); padding: 5px 7px; text-align: left; vertical-align: top; }
+  th { background: #e2e8f0; }
+  .check li { list-style: none; margin-left: -18px; }
+  .check li::before { content: "☐  "; font-size: 11pt; }
+  .small { font-size: 9pt; color: var(--muted); }
+  .link { font-family: Consolas, monospace; font-size: 8.8pt; word-break: break-all; }
+</style>
+</head>
+<body>
+
+<section class="cover">
+  <div class="tag">Uso interno · Kanguru (futuro Orbit)</div>
+  <h1>Cartilha de implantação<br>de um novo franqueado</h1>
+  <p class="tag">Passo a passo completo para colocar uma loja nova no sistema: do cadastro na plataforma até a primeira nota fiscal.</p>
+  <div class="order">
+    <div><b>1</b> UCP: cadastrar o cliente, a cobrança e a Agência</div>
+    <div><b>2</b> ERP: preparar a loja, os vendedores e os produtos</div>
+    <div><b>3</b> PDV: instalar, ativar e testar o caixa da loja</div>
+    <div><b>4</b> Focus NFe: ligar a nota fiscal do CNPJ do franqueado</div>
+  </div>
+  <p class="small" style="margin-top:22px">Versão de 02/12/2026. Os nomes dos botões são os que aparecem hoje nas telas. Depois da troca de nome para Orbit, "Kanguru" passa a aparecer como "Orbit".</p>
+</section>
+
+<!-- ======================= ANTES ======================= -->
+<section class="part">
+  <h2>Antes de começar: o que pedir ao franqueado</h2>
+  <p>Peça tudo antes de marcar a instalação. Sem esses itens a loja funciona, mas só com cupom <b>Não Fiscal</b>.</p>
+  <table>
+    <tr><th style="width:38%">Item</th><th>Para quê / onde conseguir</th></tr>
+    <tr><td>Razão social, nome fantasia, CNPJ, inscrição estadual, endereço completo, telefone e Instagram da loja</td><td>Saem no cupom e na nota. Cadastro da loja no ERP.</td></tr>
+    <tr><td>E-mail do dono (vai ser o login de administrador)</td><td>Criação do cliente no UCP.</td></tr>
+    <tr><td><b>Certificado digital A1</b> do CNPJ (arquivo .pfx + senha)</td><td>Emissão de notas. Vai para a Focus, <b>nunca</b> para o nosso sistema. Compra em certificadora (Serasa, Certisign, Valid etc.).</td></tr>
+    <tr><td><b>CSC + ID do token</b> de homologação e de produção</td><td>NFC-e. Gerado no portal da Sefaz-RJ, normalmente pelo contador. Vai para a Focus.</td></tr>
+    <tr><td>Inscrição municipal</td><td>Só se a loja for emitir nota de serviço (NFS-e).</td></tr>
+    <tr><td>Regime tributário e dados fiscais dos produtos (NCM, origem, CSOSN, ICMS, total de tributos)</td><td>Conferidos pelo contador do franqueado. Cadastro dos produtos no ERP.</td></tr>
+    <tr><td>Lista de vendedores (nome e código de 2 dígitos)</td><td>Toda venda no PDV pede o código do vendedor.</td></tr>
+    <tr><td>Computador do caixa com Windows 10/11 64 bits, internet e impressora térmica 80 mm instalada</td><td>PDV. Leitor de código de barras USB é opcional (funciona como teclado).</td></tr>
+  </table>
+  <div class="box warn"><b class="t">Decisão pendente: quem contrata a Focus NFe?</b>
+    (A) o franqueado abre a conta dele e paga direto, ou (B) você inclui o CNPJ dele na sua conta e repassa o custo na mensalidade. Defina antes do primeiro franqueado (ver Parte 4).</div>
+</section>
+
+<!-- ======================= PARTE 1: UCP ======================= -->
+<section class="part">
+  <h2>Parte 1 · UCP (painel da plataforma)</h2>
+  <p>Entre no ERP com a sua conta de <b>plataforma</b> (SUPER_ADMIN). Ela abre direto o UCP. O UCP tem duas áreas na barra lateral: <b>Clientes</b> e <b>Redes</b>.</p>
+
+  <h3>1.1 Criar o cliente</h3>
+  <ol>
+    <li>Em <span class="path">Clientes</span>, clique em <b>Novo cliente</b>.</li>
+    <li>Preencha <b>Razão social</b>, <b>CNPJ</b>, <b>E-mail do administrador</b> e <b>Senha inicial</b> (mínimo 12 caracteres).</li>
+    <li>Confirme. O sistema cria a empresa e o login do dono. <b>A loja não é criada aqui</b>: ela é cadastrada no ERP (Parte 2).</li>
+    <li>Passe ao franqueado o e-mail e a senha inicial e peça para ele trocar a senha no primeiro acesso.</li>
+  </ol>
+
+  <h3>1.2 Abrir a ficha do cliente</h3>
+  <p>Na lista de clientes, clique em <b>Abrir ficha</b>. No topo ficam o CNPJ, o plano, a rede e a situação da assinatura (com <b>Salvar</b>). Abaixo, as abas:</p>
+  <table>
+    <tr><th style="width:24%">Aba</th><th>O que faz</th></tr>
+    <tr><td>Lojas e notas</td><td>Lista as lojas e liga a nota fiscal de cada uma (chave da Focus). Ver Parte 4.</td></tr>
+    <tr><td>Cobrança</td><td>Mensalidade, vencimento, tolerância e pagamentos.</td></tr>
+    <tr><td>Agência de IA</td><td>Liga/desliga a Agência e define o limite de perguntas do mês.</td></tr>
+    <tr><td>Terminais PDV</td><td>Gera o código de ativação de cada computador de caixa. Ver Parte 3.</td></tr>
+    <tr><td>Usuários do ERP</td><td>Mostra os logins da empresa.</td></tr>
+    <tr><td>Vendedores do PDV</td><td>Mostra os vendedores cadastrados pelo franqueado.</td></tr>
+  </table>
+
+  <h3>1.3 Rede (se o franqueado faz parte de uma franqueadora)</h3>
+  <ol>
+    <li>No topo da ficha, escolha a <b>rede</b> do cliente e clique em <b>Salvar</b>.</li>
+    <li>A franqueadora passa a ver essa franquia no Painel da Rede (faturamento, repasse, metas, comunicados). O repasse é configurado pela rede.</li>
+  </ol>
+
+  <h3>1.4 Cobrança</h3>
+  <ol>
+    <li>Aba <span class="path">Cobrança</span>.</li>
+    <li>Preencha <b>Dia de vencimento</b>, <b>Primeira mensalidade</b>, <b>Valor (R$)</b> e <b>Tolerância (dias)</b>. Clique em <b>Salvar cobrança</b>.</li>
+    <li>Para não cobrar (cortesia, teste), marque <b>Isento (sem cobrança automática)</b>.</li>
+  </ol>
+  <div class="box"><b class="t">Como funciona o bloqueio</b>
+    Exemplo: vence dia 5 com tolerância de 10 dias. Até o dia 5 = Ativo. Do dia 6 ao 15 = Atrasado (aparece aviso no ERP e no PDV). A partir do dia 16 = Bloqueado (o ERP e o PDV param). Ao receber, use <b>Registrar pagamento</b> (mensalidade de, valor pago, forma, pago em): a situação volta a Ativo na hora.</div>
+
+  <h3>1.5 Agência de IA (opcional)</h3>
+  <ol>
+    <li>Aba <span class="path">Agência de IA</span>: ligue e confira o limite (padrão 300 perguntas por mês).</li>
+    <li>Ali também aparecem o uso e o custo do mês. (Terminais PDV e chave da Focus ficam para as Partes 3 e 4.)</li>
+  </ol>
+</section>
+
+<!-- ======================= PARTE 2: ERP ======================= -->
+<section class="part">
+  <h2>Parte 2 · ERP (preparar a loja)</h2>
+  <p>Entre no ERP com o <b>login de administrador do franqueado</b> (criado na Parte 1). Faça junto com ele, de preferência.</p>
+
+  <h3>2.1 Dados do franqueado</h3>
+  <ol>
+    <li><span class="path">Configurações › Minha conta</span>: confira o nome de exibição e preencha os <b>Dados do franqueado</b> (nome, telefone e e-mail de contato).</li>
+  </ol>
+
+  <h3>2.2 Criar a loja</h3>
+  <ol>
+    <li><span class="path">Configurações › Lojas</span> › <b>Criar loja</b>.</li>
+    <li>Aba <b>Dados</b>: razão social, nome fantasia, CNPJ, endereço, telefone, Instagram (vira o QR code do cupom) e <b>Chave Pix</b> (usada nas cobranças por WhatsApp).</li>
+    <li>Aba <b>Fiscal</b>: inscrição estadual, inscrição municipal, município IBGE (botão "Rio" preenche) e opção do Simples.</li>
+    <li>Aba <b>Regras do PDV</b>: limite de desconto padrão (%), prazo de troca (padrão 7 dias), bônus do vale-troca e limite de diferença de caixa.</li>
+    <li>Aba <b>Textos dos impressos</b>: regras do voucher de reserva, termos da Troca Gamer e da Ordem de Serviço. Já vêm com um texto padrão; ajuste se quiser.</li>
+    <li>Salve. Se o franqueado tiver mais de uma loja, repita para cada uma.</li>
+  </ol>
+
+  <h3>2.3 Senha Gerente e vendedores</h3>
+  <ol>
+    <li><span class="path">Configurações › Configurações do PDV</span>.</li>
+    <li><b>Senha Gerente do PDV</b>: defina uma senha por loja (mínimo 6 caracteres). Ela é pedida para desbloquear o PDV, fechar caixa, sangria, suprimento, abrir a gaveta, desconto acima do limite, devoluções em dinheiro e nas configurações do PDV. Só o dono vê e troca.</li>
+    <li><b>Vendedores do PDV</b>: cadastre cada vendedor com nome, loja e <b>código de 2 dígitos</b> (01 a 99). Pode definir a meta do mês de cada um.</li>
+  </ol>
+
+  <h3>2.4 Usuários do ERP (opcional)</h3>
+  <ol>
+    <li><span class="path">Configurações › Usuários do ERP</span>: crie logins de <b>Gerente de loja</b>, marcando as lojas e as áreas que cada um vê (Financeiro e Fornecedores vêm desmarcados).</li>
+  </ol>
+
+  <h3>2.5 Taxas da maquininha</h3>
+  <ol>
+    <li><span class="path">Resultados › Taxas &amp; Custos Fixos</span>: preencha a taxa <b>real</b> da maquininha (débito e crédito de 1x a 21x) e a <b>taxa cobrada do cliente</b> (botão "Preencher com a regra: parcelas + 1%").</li>
+    <li>Em <b>Quando o dinheiro cai na conta</b>, ajuste os prazos de repasse da maquininha (ex.: débito e crédito em 1 dia útil, de segunda a sexta; Pix na hora).</li>
+    <li>Custo fixo mensal da loja (usado como meta no gráfico diário).</li>
+  </ol>
+
+  <h3>2.6 Produtos, serviços e estoque</h3>
+  <ol>
+    <li><span class="path">Catálogo &amp; Estoque</span>: cadastre os produtos (nome, categoria, preço, custo, garantia, estoque mínimo, desconto máximo). O código pode ficar em branco: o sistema gera um automático.</li>
+    <li>Para emitir NFC-e, cada produto precisa de <b>NCM, origem, CSOSN (ou CST), ICMS e total de tributos</b>. Produto sem isso mostra o selo <b>DADOS FISCAIS PENDENTES</b>.</li>
+    <li>Marque "com número de série" nos produtos que têm serial (consoles, celulares).</li>
+    <li><span class="path">Serviços / OS › Cadastro de serviços</span>: cadastre os serviços. Para NFS-e, preencha o código de serviço e o NBS (lista pronta no cadastro).</li>
+    <li><b>Entrada de Estoque</b>: lance o estoque inicial com o custo de compra. Ao salvar, o sistema oferece imprimir as etiquetas.</li>
+  </ol>
+
+  <h3>2.7 Opcionais que podem ficar para depois</h3>
+  <ul>
+    <li><span class="path">Fornecedores</span>: cadastro, marcas de cada fornecedor e catálogos por planilha.</li>
+    <li><span class="path">Caixa e Contas</span>: contas (gaveta, cofre, Stone), contas a pagar e a receber.</li>
+    <li><span class="path">Trocas Gerais</span>: revisar a Tabela de iPhone da empresa.</li>
+  </ul>
+</section>
+
+<!-- ======================= PARTE 3: PDV ======================= -->
+<section class="part">
+  <h2>Parte 3 · PDV (computador do caixa)</h2>
+
+  <h3>3.1 Gerar o código de ativação (no UCP)</h3>
+  <ol>
+    <li>No UCP, abra a ficha do cliente › aba <span class="path">Terminais PDV</span>.</li>
+    <li>Escolha a loja e clique em <b>Gerar código de ativação</b>. Gere <b>um código por computador de caixa</b>.</li>
+    <li>O código vale <b>24 horas</b> e só pode ser usado uma vez. Gere no dia da instalação.</li>
+  </ol>
+
+  <h3>3.2 Instalar o programa</h3>
+  <ol>
+    <li>No computador do caixa, baixe o instalador (sempre a versão mais nova):<br>
+      <span class="link">https://qnxmboxwluuyjvgiqlbm.supabase.co/storage/v1/object/public/pdv-updates/Kanguru-PDV-setup.exe</span></li>
+    <li>Abra o arquivo e siga até o fim. O atalho fica no menu Iniciar e na área de trabalho.</li>
+  </ol>
+  <div class="box warn"><b class="t">Avisos do Windows (o instalador ainda não tem assinatura digital)</b>
+    "O Windows protegeu o computador": clique em <b>Mais informações › Executar assim mesmo</b>. É seguro.<br>
+    "O controle inteligente de aplicativos bloqueou": esse computador não consegue instalar por enquanto. Use outro computador.</div>
+
+  <h3>3.3 Ativar o terminal (só na primeira vez)</h3>
+  <ol>
+    <li>Abra o PDV. Na tela <b>Ativar terminal</b>, preencha o <b>Nome do terminal</b> (ex.: "Caixa 01") e o <b>código de ativação</b>.</li>
+    <li>Clique em <b>Ativar terminal</b>. O PDV mostra os dados da loja.</li>
+    <li>Se aparecer "Cadastre a senha Gerente", volte ao passo 2.3, cadastre a senha no ERP e clique em <b>Já cadastrei, continuar</b>.</li>
+    <li>Na tela <b>Desbloquear terminal</b>, digite a senha Gerente.</li>
+  </ol>
+
+  <h3>3.4 Configurar a impressora</h3>
+  <ol>
+    <li>No menu, abra <span class="path">Configurações › Impressora</span> (pede a senha Gerente).</li>
+    <li>Escolha a impressora térmica, clique em <b>Imprimir teste</b> e salve. Com isso o cupom sai direto, em duas vias, e a gaveta abre sozinha nas vendas em dinheiro.</li>
+  </ol>
+
+  <h3>3.5 Teste com o franqueado</h3>
+  <ol>
+    <li><span class="path">Operacional › Abrir caixa</span>: responsável e fundo de troco. Sai o relatório de abertura.</li>
+    <li><b>Nova venda (F1)</b>: bipe ou busque um produto, digite o código do vendedor e finalize em <b>Não Fiscal</b> (ou <b>Nota fiscal</b>, se a Parte 4 já estiver pronta).</li>
+    <li>Teste uma sangria, a <b>Calculadora de taxa</b> e uma consulta de produto.</li>
+    <li><span class="path">Operacional › Fechar caixa</span>: conte o dinheiro, digite a senha Gerente e confirme.</li>
+    <li>Confira no ERP (<span class="path">Resultados</span>) se a venda apareceu.</li>
+  </ol>
+
+  <h3>3.6 Mostre ao franqueado</h3>
+  <ul>
+    <li>Reservas, Ordem de serviço, Troca Gamer / Troca Phone, Orçamento de PC, Peças avulsas, Cupons e notas (reimprimir, trocar/devolver), Garantia.</li>
+    <li>Se a internet cair, o PDV continua vendendo (faixa <b>MODO OFFLINE</b>) e as vendas sobem sozinhas quando a internet volta. O fechamento só libera com tudo enviado.</li>
+    <li>O PDV se atualiza sozinho. Quando aparecer o aviso, clicar em <b>Atualizar agora</b> fora do horário de movimento.</li>
+  </ul>
+
+  <h3>3.7 Trocou de computador?</h3>
+  <p>No UCP › <span class="path">Terminais PDV</span>, use <b>Reativar</b> no terminal: o código de 12 caracteres (vale 15 minutos) leva o novo computador para o mesmo terminal, com o caixa e o histórico. O computador antigo perde o acesso. Para tirar um terminal de uso, use <b>Excluir</b>.</p>
+</section>
+
+<!-- ======================= PARTE 4: FOCUS ======================= -->
+<section class="part">
+  <h2>Parte 4 · Focus NFe (nota fiscal do franqueado)</h2>
+  <p>Cada CNPJ é uma <b>empresa própria dentro da Focus</b>, com o certificado e as chaves dela. No Kanguru, a chave da Focus é <b>por loja</b> e só você cadastra, pelo UCP. O certificado e o CSC ficam só na Focus, nunca no nosso sistema.</p>
+
+  <h3>4.1 Quem contrata</h3>
+  <ul>
+    <li><b>(A)</b> o franqueado cria a conta dele na Focus e paga direto; ou</li>
+    <li><b>(B)</b> você inclui o CNPJ dele na sua conta (plano por CNPJ) e repassa o custo na mensalidade. Pergunte à Focus se há plano de revenda/parceiro.</li>
+  </ul>
+
+  <h3>4.2 Cadastrar a empresa na Focus</h3>
+  <ol>
+    <li>No painel da Focus, cadastre a <b>nova empresa</b>: CNPJ, razão social, inscrição estadual, endereço e regime tributário (Simples Nacional).</li>
+    <li>Envie o <b>certificado A1</b> (.pfx) e a senha dele.</li>
+    <li>Ative a <b>NFC-e</b> e cadastre o <b>CSC e o ID do token de homologação</b>.</li>
+    <li>Se for usar devolução com nota: ative a <b>NF-e</b> (série e próximo número).</li>
+    <li>Se for emitir nota de serviço: ative a <b>NFS-e Nacional</b>.</li>
+    <li>Copie o <b>token da API</b> dessa empresa.</li>
+  </ol>
+  <p class="small">Os nomes dos menus da Focus podem mudar um pouco. Em dúvida, procure por "empresas", "certificado" e "token" no painel.</p>
+
+  <h3>4.3 Ligar no Kanguru (UCP)</h3>
+  <ol>
+    <li>UCP › ficha do cliente › aba <span class="path">Lojas e notas</span>.</li>
+    <li>Na loja, clique em configurar, cole a <b>Chave (token) da Focus</b> e escolha o ambiente <b>Teste (homologação)</b>. Salve.</li>
+    <li>A loja passa a mostrar <b>Notas configuradas · Teste (homologação)</b>. No PDV, o botão <b>Nota fiscal</b> fica ativo.</li>
+  </ol>
+
+  <h3>4.4 Testar e ir para produção</h3>
+  <ol>
+    <li>Faça uma venda de teste com <b>Nota fiscal</b>. Em homologação a nota sai com "SEM VALOR FISCAL".</li>
+    <li>Autorizou? Cadastre na Focus o <b>CSC de produção</b>.</li>
+    <li>No UCP, troque o token pelo de produção (se a Focus der outro) e o ambiente para <b>Produção — nota real</b>.</li>
+    <li>Faça uma venda real de valor baixo e confira a nota.</li>
+  </ol>
+  <div class="box warn"><b class="t">Antes da produção, confira</b>
+    Total de tributos (IBPT) preenchido nos produtos, CSOSN/CST conferidos pelo contador e, para NFS-e, que o próximo número da DPS comece em 1.</div>
+
+  <h3>4.5 Problemas comuns na nota</h3>
+  <table>
+    <tr><th style="width:42%">Mensagem</th><th>O que fazer</th></tr>
+    <tr><td>"Código de Hash no QR-Code difere do calculado"</td><td>CSC ou ID do token errado na Focus. Confira com o contador.</td></tr>
+    <tr><td>Nota recusada por dado do produto</td><td>Corrija NCM, CSOSN, origem ou tributos no cadastro do produto e use <b>Emitir NFC-e</b> em Cupons e notas.</td></tr>
+    <tr><td>Botão Nota fiscal desativado</td><td>A loja não tem a chave da Focus no UCP ou o carrinho só tem serviços sem NFS-e configurada.</td></tr>
+    <tr><td>Sefaz fora do ar</td><td>A nota sai em contingência e é enviada sozinha depois. Acompanhe em Cupons e notas.</td></tr>
+  </table>
+</section>
+
+<!-- ======================= CHECKLIST ======================= -->
+<section class="part">
+  <h2>Checklist final da implantação</h2>
+  <h3>UCP</h3>
+  <ul class="check">
+    <li>Cliente criado e login entregue ao franqueado</li>
+    <li>Rede definida (se for franquia de uma rede)</li>
+    <li>Cobrança configurada (ou marcada como isenta)</li>
+    <li>Agência de IA ligada (se fizer parte do plano)</li>
+  </ul>
+  <h3>ERP</h3>
+  <ul class="check">
+    <li>Dados do franqueado preenchidos</li>
+    <li>Loja criada com dados, fiscal, regras do PDV e textos</li>
+    <li>Senha Gerente definida</li>
+    <li>Vendedores cadastrados com código</li>
+    <li>Taxas da maquininha e prazos de repasse preenchidos</li>
+    <li>Produtos com dados fiscais, serviços e estoque inicial lançados</li>
+  </ul>
+  <h3>PDV</h3>
+  <ul class="check">
+    <li>Código de ativação gerado e terminal ativado</li>
+    <li>Impressora configurada e teste impresso</li>
+    <li>Abertura, venda de teste, sangria e fechamento feitos</li>
+    <li>Venda de teste conferida no ERP</li>
+  </ul>
+  <h3>Focus NFe</h3>
+  <ul class="check">
+    <li>Empresa cadastrada com certificado A1 e CSC</li>
+    <li>Token colado no UCP em homologação e nota de teste autorizada</li>
+    <li>Produção ligada e primeira nota real conferida</li>
+  </ul>
+  <p class="small" style="margin-top:18px">Contato do suporte (preencher): telefone/WhatsApp (21) 96749-4001 · e-mail suporte@kangurusistemas.com</p>
+</section>
+
+</body>
+</html>

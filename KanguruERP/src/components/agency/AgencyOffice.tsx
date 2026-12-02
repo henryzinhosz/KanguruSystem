@@ -283,16 +283,14 @@ export default function AgencyOffice({ selected, states, onSelect, panel, badges
     return { room, x, y, look: STATE_LOOK[states[room.id]] };
   });
 
+  // Área de clique só em volta do agente (mesmo tamanho da do VideoMaker).
   const hotspots = ROOMS.map(room => {
-    const [ax, ay, aw, ad] = room.area;
-    const pts = [iso(ax, ay, 60), iso(ax + aw, ay), iso(ax + aw, ay + ad), iso(ax, ay + ad), iso(ax, ay)];
-    const xs = pts.map(p => p[0]);
-    const ys = pts.map(p => p[1]);
-    const left = Math.min(...xs) + 24;
-    const right = Math.max(...xs) - 24;
-    const top = Math.min(...ys);
-    const bottom = Math.max(...ys) - 10;
-    return { room, left, top, width: right - left, height: bottom - top };
+    if (room.stand) {
+      const p = iso(room.stand[0], room.stand[1]);
+      return { room, left: p[0] - 30, top: p[1] - 56, width: 60, height: 70 };
+    }
+    const p = iso(room.seat![0], room.seat![1], 14);
+    return { room, left: p[0] - 30, top: p[1] - 42, width: 60, height: 70 };
   });
 
   const textStyle = (px: number, extra: CSSProperties = {}): CSSProperties => ({ fontSize: cq(px), ...extra });
