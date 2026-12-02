@@ -30,8 +30,26 @@ BEGIN
   LIMIT 1;
   IF v_admin IS NULL THEN RAISE EXCEPTION 'A empresa não tem usuário ADMIN ativo. Nada foi gravado.'; END IF;
 
-  IF EXISTS (SELECT 1 FROM public.products WHERE tenant_id = v_tenant) THEN
-    RAISE EXCEPTION 'A empresa já tem produtos cadastrados. Nada foi gravado (evita duplicar).';
+  -- Produto de teste (2026-12-02, aprovado pelo usuario): se houver exatamente 1 produto e ele nao tiver
+  -- historico (venda, reserva, serial, devolucao, avariado, balanco), apaga antes de cadastrar.
+  SELECT COUNT(*) INTO v_count FROM public.products WHERE tenant_id = v_tenant;
+  IF v_count > 1 THEN
+    RAISE EXCEPTION 'A empresa já tem % produtos cadastrados. Nada foi gravado (evita duplicar).', v_count;
+  ELSIF v_count = 1 THEN
+    SELECT id INTO v_id FROM public.products WHERE tenant_id = v_tenant;
+    IF EXISTS (SELECT 1 FROM public.sales WHERE tenant_id = v_tenant AND items::TEXT LIKE '%' || v_id || '%')
+       OR EXISTS (SELECT 1 FROM public.product_reservation_items WHERE product_id = v_id)
+       OR EXISTS (SELECT 1 FROM public.product_serial_units WHERE product_id = v_id)
+       OR EXISTS (SELECT 1 FROM public.sale_return_items WHERE product_id = v_id)
+       OR EXISTS (SELECT 1 FROM public.product_damaged_stock WHERE product_id = v_id)
+       OR EXISTS (SELECT 1 FROM public.stock_count_items WHERE product_id = v_id) THEN
+      RAISE EXCEPTION 'O produto já cadastrado tem histórico (venda, reserva, serial etc.). Nada foi gravado.';
+    END IF;
+    DELETE FROM public.movements WHERE tenant_id = v_tenant AND product_id = v_id;
+    DELETE FROM public.product_store_costs WHERE tenant_id = v_tenant AND product_id = v_id;
+    DELETE FROM public.inventory WHERE tenant_id = v_tenant AND product_id = v_id;
+    DELETE FROM public.products WHERE tenant_id = v_tenant AND id = v_id;
+    RAISE NOTICE 'Produto de teste % apagado.', v_id;
   END IF;
   IF EXISTS (SELECT 1 FROM public.services WHERE tenant_id = v_tenant) THEN
     RAISE EXCEPTION 'A empresa já tem serviços cadastrados. Nada foi gravado (evita duplicar).';
