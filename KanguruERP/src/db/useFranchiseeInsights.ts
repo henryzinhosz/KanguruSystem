@@ -8,6 +8,7 @@ import { toLocalDateKey } from './finance';
 import { listCardAportes, loadPayoutWatch, type CardAporte, type PayoutWatch } from './cashAccounts';
 import { addPayoutDays, buildReceivables, listPayoutChecks, rulesOf, type PayoutCheck } from './receivables';
 import { listVideoMakerAlerts } from './videoMaker';
+import { isProblem, listShipmentTrackings } from './shipmentTracking';
 
 interface PayoutWatchData {
   watch: PayoutWatch[];
@@ -96,6 +97,26 @@ async function loadVideoAlerts(): Promise<ErpAlert[]> {
   });
 }
 
+// Rastreios: encomendas com problema e entregues nos ultimos 2 dias (quem ve Fornecedores).
+async function loadTrackingAlerts(): Promise<ErpAlert[]> {
+  const items = (await listShipmentTrackings()).filter(item => !item.archivedAt);
+  const recent = Date.now() - 2 * 86400000;
+  const byStore = new Map<string, { problem: string[]; delivered: string[] }>();
+  items.forEach(item => {
+    const entry = byStore.get(item.unitId) ?? { problem: [], delivered: [] };
+    const label = item.counterpart ? `${item.code} (${item.counterpart})` : item.code;
+    if (!item.deliveredAt && isProblem(item.status)) entry.problem.push(label);
+    if (item.deliveredAt && new Date(item.deliveredAt).getTime() > recent) entry.delivered.push(label);
+    byStore.set(item.unitId, entry);
+  });
+  return Array.from(byStore.entries()).flatMap(([unitId, entry]) => {
+    const list: ErpAlert[] = [];
+    if (entry.problem.length) list.push({ kind: 'RASTREIO', unitId, ref: `rastreio-problema-${unitId}`, title: `${entry.problem.length} encomenda(s) com problema na entrega`, detail: entry.problem.slice(0, 4).join(', '), date: null });
+    if (entry.delivered.length) list.push({ kind: 'RASTREIO', unitId, ref: `rastreio-entregue-${unitId}`, title: `${entry.delivered.length} encomenda(s) entregue(s)`, detail: entry.delivered.slice(0, 4).join(', '), date: null });
+    return list;
+  });
+}
+
 // Alertas "Precisa de atenção" e comunicados da rede para o ERP do franqueado.
 // Recarrega a cada 5 minutos; antes das migrations 20261118/20261119 fica vazio (sem erro na tela).
 const REFRESH_MS = 5 * 60 * 1000;
@@ -112,6 +133,8 @@ export function useFranchiseeInsights(
     || (currentUser.permissions ?? DEFAULT_MANAGER_PERMISSIONS).financeiro));
   const usesAgency = Boolean(currentUser && (currentUser.role === UserRole.ADMIN
     || (currentUser.permissions ?? DEFAULT_MANAGER_PERMISSIONS).agencia));
+  const seesSuppliers = Boolean(currentUser && (currentUser.role === UserRole.ADMIN
+    || (currentUser.permissions ?? DEFAULT_MANAGER_PERMISSIONS).fornecedores));
   const [serverAlerts, setServerAlerts] = useState<ErpAlert[]>([]);
   const [payableAlerts, setPayableAlerts] = useState<ErpAlert[]>([]);
   const [payoutData, setPayoutData] = useState<PayoutWatchData>({ watch: [], checks: [], aportes: [] });
@@ -123,20 +146,21 @@ export function useFranchiseeInsights(
     setAlertsLoading(true);
     try {
       const emptyPayout: PayoutWatchData = { watch: [], checks: [], aportes: [] };
-      const [server, payables, receivables, payout, videos] = await Promise.all([
+      const [server, payables, receivables, payout, videos, trackings] = await Promise.all([
         listErpAlerts().catch(() => [] as ErpAlert[]),
         seesFinance ? loadPayableAlerts().catch(() => [] as ErpAlert[]) : Promise.resolve([] as ErpAlert[]),
         seesFinance ? loadReceivableAlerts().catch(() => [] as ErpAlert[]) : Promise.resolve([] as ErpAlert[]),
         seesFinance ? loadPayoutWatchData().catch(() => emptyPayout) : Promise.resolve(emptyPayout),
         usesAgency ? loadVideoAlerts().catch(() => [] as ErpAlert[]) : Promise.resolve([] as ErpAlert[]),
+        seesSuppliers ? loadTrackingAlerts().catch(() => [] as ErpAlert[]) : Promise.resolve([] as ErpAlert[]),
       ]);
-      setServerAlerts([...server, ...videos]);
+      setServerAlerts([...server, ...videos, ...trackings]);
       setPayableAlerts([...payables, ...receivables]);
       setPayoutData(payout);
     } finally {
       setAlertsLoading(false);
     }
-  }, [enabled, seesFinance, usesAgency]);
+  }, [enabled, seesFinance, usesAgency, seesSuppliers]);
 
   const reloadAnnouncements = useCallback(async () => {
     if (!enabled) return;

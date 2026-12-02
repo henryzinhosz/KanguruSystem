@@ -6,6 +6,7 @@
 import React, { useState, useEffect } from 'react';
 import { Product, StockInventory, StoreConfig, Supplier, User } from '../types';
 import SupplierCatalogPanel from './SupplierCatalogPanel';
+import ShipmentTrackingPanel from './ShipmentTrackingPanel';
 import { 
   Trash2, 
   AlertTriangle, 
@@ -31,6 +32,7 @@ interface AdminToolsViewProps {
   addSupplier: (supplier: Omit<Supplier, 'id' | 'historyCount'>) => Promise<Supplier>;
   editSupplier: (updatedSupplier: Supplier) => Promise<void>;
   deleteSupplier: (id: string) => Promise<void>;
+  initialSection?: 'contas' | 'catalogos' | 'rastreios';
 }
 
 export default function AdminToolsView({
@@ -41,9 +43,10 @@ export default function AdminToolsView({
   suppliers,
   addSupplier,
   editSupplier,
-  deleteSupplier
+  deleteSupplier,
+  initialSection = 'contas'
 }: AdminToolsViewProps) {
-  const [section, setSection] = useState<'contas' | 'catalogos'>('contas');
+  const [section, setSection] = useState<'contas' | 'catalogos' | 'rastreios'>(initialSection);
   const [listError, setListError] = useState<string | null>(null);
   const [pendingDeletion, setPendingDeletion] = useState<{ id: string; name: string } | null>(null);
 
@@ -118,7 +121,7 @@ const handleConfirmDeletion = async () => {
   
   const sectionTabs = (
     <div className="flex gap-2">
-      {([['contas', 'Fornecedores'], ['catalogos', 'Catálogos e pedidos de compra']] as const).map(([key, label]) => (
+      {([['contas', 'Fornecedores'], ['catalogos', 'Catálogos e pedidos de compra'], ['rastreios', 'Rastreios']] as const).map(([key, label]) => (
         <button
           key={key}
           type="button"
@@ -130,6 +133,15 @@ const handleConfirmDeletion = async () => {
       ))}
     </div>
   );
+
+  if (section === 'rastreios') {
+    return (
+      <div className="space-y-4 w-full font-sans">
+        {sectionTabs}
+        <ShipmentTrackingPanel storeConfigs={storeConfigs} suppliers={suppliers} />
+      </div>
+    );
+  }
 
   if (section === 'catalogos') {
     return (

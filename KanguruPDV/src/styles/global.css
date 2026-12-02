@@ -1940,6 +1940,7 @@ small {
 .wo-summary > div { display: grid; gap: 0.1rem; }
 .wo-summary small { color: #64748b; text-transform: uppercase; font-size: 0.68rem; letter-spacing: 0.03em; }
 .work-order-tag { background: #eff6ff; color: #1d4ed8; }
+.condition-tag { background: #f5f3ff; color: #6d28d9; border-color: #ddd6fe; }
 .work-order-charge { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.6rem; padding: 0.55rem 0.8rem; border: 1px solid #bfdbfe; border-radius: 10px; background: #eff6ff; font-size: 0.9rem; }
 @media (max-width: 640px) {
   .wo-summary { grid-template-columns: 1fr; }

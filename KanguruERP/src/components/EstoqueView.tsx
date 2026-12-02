@@ -16,6 +16,7 @@ import {
   SerializedStockEntryUnit,
   ProductStoreCost,
   StockEntryLine,
+  ProductCondition,
 } from '../types';
 import { formatMoney } from '../db/finance';
 import { supabaseService } from '../db/supabaseService';
@@ -24,10 +25,24 @@ import { CSOSNS, ICMS_CSTS, ICMS_ORIGINS, productFiscalError } from '../db/fisca
 import ValueInput from './ValueInput';
 import LabelPrintModal, { LabelRequest } from './LabelPrintModal';
 import MergeProductsModal from './MergeProductsModal';
+import NcmReviewModal from './NcmReviewModal';
+import { formatCest, formatNcm, suggestNcm } from '../db/ncmSuggest';
 import DeleteProductModal from './DeleteProductModal';
 import LoosePartsPendingPanel from './LoosePartsPendingPanel';
 
 // Categorias de produto (lista da loja; 2026-11-06).
+const CONDITION_OPTIONS: { value: ProductCondition; label: string; hint: string }[] = [
+  { value: 'NOVO', label: 'Novo', hint: 'Lacrado, de fábrica' },
+  { value: 'SEMINOVO', label: 'Seminovo', hint: 'Usado em bom estado' },
+  { value: 'RECONDICIONADO', label: 'Recondicionado', hint: 'Consertado, com garantia' },
+];
+const CONDITION_BADGE: Record<ProductCondition, string> = {
+  NOVO: '',
+  SEMINOVO: 'bg-amber-50 text-amber-700',
+  RECONDICIONADO: 'bg-violet-50 text-violet-700',
+};
+const productCondition = (product: Product): ProductCondition => product.condition ?? (product.isUsed ? 'SEMINOVO' : 'NOVO');
+
 const PRODUCT_CATEGORIES = ['Carregadores', 'Cabos', 'Adaptadores', 'Fones', 'Caixas de som', 'Periféricos', 'Videogames', 'Celulares', 'Geek', 'Peças', 'Computadores', 'PCs montados', 'Cards', 'Acessórios', 'Mobilidade', 'Outros'];
 
 // Estoque minimo padrao quando o produto nao tem um definido (mesmo valor do Dashboard).
@@ -168,6 +183,9 @@ export default function EstoqueView({
   const [newProdWarranty, setNewProdWarranty] = useState(12);
   const [newProdWarrantyUnit, setNewProdWarrantyUnit] = useState<'dias' | 'meses'>('meses');
   const [newProdSerialized, setNewProdSerialized] = useState(false);
+  const [newProdCondition, setNewProdCondition] = useState<ProductCondition>('NOVO');
+  const [conditionFilter, setConditionFilter] = useState<'TODOS' | ProductCondition>('TODOS');
+  const [ncmReviewOpen, setNcmReviewOpen] = useState(false);
   const [newProdStore, setNewProdStore] = useState('');
   const [newProdQty, setNewProdQty] = useState(0);
   const [newProdMinStock, setNewProdMinStock] = useState('');
@@ -276,6 +294,11 @@ export default function EstoqueView({
   const looseUnsold = products.filter(p => p.loosePart && p.costPending && !p.archivedAt && totalStockAllStores(p.id) > 0);
   const hiddenCount = products.filter(isHiddenProduct).length;
   const visibleProducts = products.filter(p => showArchived || !isHiddenProduct(p));
+  const productsWithoutNcm = products.filter(p => !p.archivedAt && !formatNcm(p.ncm));
+  // Sugestao de NCM no cadastro: so quando o NCM ainda nao tem 8 numeros.
+  const formNcmSuggestions = showAddProductModal && !formatNcm(newProdNcm)
+    ? suggestNcm(newProdName, products, editingProductId)
+    : [];
   // Seletor de categoria: as da lista padrao primeiro (na ordem), depois qualquer outra que exista nos produtos.
   const categoryCounts = new Map<string, number>();
   visibleProducts.forEach(p => categoryCounts.set(p.category || 'Outros', (categoryCounts.get(p.category || 'Outros') || 0) + 1));
@@ -290,7 +313,8 @@ export default function EstoqueView({
     const matchesSearch = p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
                           p.sku.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesCategory = categoryFilter === 'Todas' || p.category === categoryFilter;
-    return matchesSearch && matchesCategory;
+    const matchesCondition = conditionFilter === 'TODOS' || productCondition(p) === conditionFilter;
+    return matchesSearch && matchesCategory && matchesCondition;
   });
 
   // Ao abrir o cadastro, mostra qual sera o proximo codigo automatico.
@@ -377,6 +401,7 @@ export default function EstoqueView({
     setNewProdWarranty(12);
     setNewProdWarrantyUnit('meses');
     setNewProdSerialized(false);
+    setNewProdCondition('NOVO');
     setNewProdStore(defaultStoreId);
     setNewProdQty(0);
     setNewProdMinStock('');
@@ -408,6 +433,7 @@ export default function EstoqueView({
     setNewProdWarranty(product.warrantyDays ? product.warrantyDays : product.warrantyMonths);
     setNewProdWarrantyUnit(product.warrantyDays ? 'dias' : 'meses');
     setNewProdSerialized(product.isSerialized);
+    setNewProdCondition(product.condition ?? (product.isUsed ? 'SEMINOVO' : 'NOVO'));
     setNewProdMinStock(product.minStock == null ? '' : String(product.minStock));
     setNewProdMaxDiscount(product.maxDiscountPercent ?? null);
     setNewProdCest(product.cest ?? '');
@@ -474,6 +500,8 @@ export default function EstoqueView({
           warrantyMonths: newProdWarrantyUnit === 'meses' ? newProdWarranty : 0,
           warrantyDays: newProdWarrantyUnit === 'dias' && newProdWarranty > 0 ? newProdWarranty : null,
           isSerialized: newProdSerialized,
+          isUsed: newProdCondition !== 'NOVO',
+          condition: newProdCondition,
           minStock: minStockValue,
           maxDiscountPercent: newProdMaxDiscount,
           ...fiscalFields
@@ -489,7 +517,8 @@ export default function EstoqueView({
       warrantyMonths: newProdWarrantyUnit === 'meses' ? newProdWarranty : 0,
       warrantyDays: newProdWarrantyUnit === 'dias' && newProdWarranty > 0 ? newProdWarranty : null,
       isSerialized: newProdSerialized,
-      isUsed: false,
+      isUsed: newProdCondition !== 'NOVO',
+      condition: newProdCondition,
       minStock: minStockValue,
       maxDiscountPercent: newProdMaxDiscount,
       ...fiscalFields
@@ -511,6 +540,7 @@ export default function EstoqueView({
     setNewProdWarranty(12);
     setNewProdWarrantyUnit('meses');
     setNewProdSerialized(false);
+    setNewProdCondition('NOVO');
     setNewProdStore(defaultStoreId);
     setNewProdQty(0);
     setNewProdMinStock('');
@@ -844,6 +874,19 @@ export default function EstoqueView({
               <option value="Todas">Todas as categorias ({visibleProducts.length})</option>
               {categoryOptions.map(([category, count]) => <option key={category} value={category}>{category} ({count})</option>)}
             </select>
+            <select
+              aria-label="Filtrar por estado"
+              value={conditionFilter}
+              onChange={event => setConditionFilter(event.target.value as 'TODOS' | ProductCondition)}
+              className="w-full md:w-44 bg-slate-50 text-slate-800 text-xs rounded-lg px-3 py-2.5 border border-slate-200 outline-none focus:ring-1 focus:ring-blue-500 font-semibold"
+            >
+              <option value="TODOS">Todos os estados</option>
+              {CONDITION_OPTIONS.map(option => (
+                <option key={option.value} value={option.value}>
+                  {option.label} ({visibleProducts.filter(p => productCondition(p) === option.value).length})
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 px-1">
@@ -853,9 +896,16 @@ export default function EstoqueView({
               <span className="font-normal text-slate-400">· excluídos com histórico, juntados a outro e PCs de orçamento já vendidos</span>
             </label>
             {isAdmin && (
-              <button type="button" onClick={() => setMergeOpen(true)} className="px-3 py-1.5 text-xs font-bold rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50">
-                Juntar produtos repetidos
-              </button>
+              <div className="flex flex-wrap gap-2">
+                {productsWithoutNcm.length > 0 && (
+                  <button type="button" onClick={() => setNcmReviewOpen(true)} className="px-3 py-1.5 text-xs font-bold rounded-lg border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100">
+                    Produtos sem NCM ({productsWithoutNcm.length})
+                  </button>
+                )}
+                <button type="button" onClick={() => setMergeOpen(true)} className="px-3 py-1.5 text-xs font-bold rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50">
+                  Juntar produtos repetidos
+                </button>
+              </div>
             )}
           </div>
 
@@ -985,9 +1035,9 @@ export default function EstoqueView({
                             Lote Comum
                           </span>
                         )}
-                        {p.isUsed && (
-                          <span className="bg-amber-50 text-amber-700 font-bold px-1.5 py-0.5 rounded text-[10px]">
-                            Usado
+                        {productCondition(p) !== 'NOVO' && (
+                          <span className={`${CONDITION_BADGE[productCondition(p)]} font-bold px-1.5 py-0.5 rounded text-[10px]`}>
+                            {productCondition(p) === 'SEMINOVO' ? 'Seminovo' : 'Recondicionado'}
                           </span>
                         )}
                       </div>
@@ -1737,6 +1787,33 @@ export default function EstoqueView({
                 </div>
               </div>
 
+              {formNcmSuggestions.length > 0 && (
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-2.5 space-y-1.5">
+                  {formNcmSuggestions.map(suggestion => (
+                    <div key={suggestion.ncm} className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-emerald-900">
+                      <span>
+                        <b>Sugestão:</b> NCM <span className="font-mono font-bold">{suggestion.ncm}</span>
+                        {suggestion.cest ? <> · CEST <span className="font-mono">{formatCest(suggestion.cest)}</span></> : null}
+                        {suggestion.category ? <> · {suggestion.category}</> : null}
+                        <span className="block text-[10px] text-emerald-700">{suggestion.reason}</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNewProdNcm(suggestion.ncm);
+                          if (suggestion.cest && !newProdCest.trim()) setNewProdCest(suggestion.cest);
+                          if (suggestion.category) setNewProdCategory(suggestion.category);
+                        }}
+                        className="rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-700"
+                      >
+                        Usar sugestão
+                      </button>
+                    </div>
+                  ))}
+                  <p className="text-[10px] text-emerald-700">É só uma sugestão: confira com o contador.</p>
+                </div>
+              )}
+
               <div className="grid grid-cols-3 gap-3">
                 <div className="space-y-1">
                   <label className="font-bold text-slate-700" title="Usado só quando a loja ainda não tem custo de compra registrado. O custo real vem da Entrada de Estoque.">Custo padrão (R$)</label>
@@ -1849,6 +1926,24 @@ export default function EstoqueView({
                 </div>
               )}
 
+              <div className="space-y-1 mt-2">
+                <label className="font-bold text-slate-700">Estado do produto</label>
+                <div className="grid grid-cols-3 gap-2">
+                  {CONDITION_OPTIONS.map(option => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      onClick={() => setNewProdCondition(option.value)}
+                      className={`rounded-lg border px-2 py-2 text-left transition ${newProdCondition === option.value ? 'border-blue-500 bg-blue-50 text-blue-800' : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'}`}
+                    >
+                      <span className="block text-xs font-bold">{option.label}</span>
+                      <span className="block text-[10px] text-slate-500">{option.hint}</span>
+                    </button>
+                  ))}
+                </div>
+                <p className="text-[10px] text-slate-400">Seminovo e recondicionado aparecem no PDV e saem escritos no cupom.</p>
+              </div>
+
               <div className="flex items-center space-x-2 bg-slate-50 p-3 rounded-lg border border-slate-100 mt-2">
                 <input
                   id="product-is-serialized"
@@ -1887,6 +1982,14 @@ export default function EstoqueView({
       )}
       {labelRequest && (
         <LabelPrintModal request={labelRequest} storeConfigs={storeConfigs} onClose={() => setLabelRequest(null)} />
+      )}
+      {ncmReviewOpen && (
+        <NcmReviewModal
+          products={products}
+          missing={productsWithoutNcm}
+          onSave={saveProduct}
+          onClose={() => setNcmReviewOpen(false)}
+        />
       )}
       {mergeOpen && (
         <MergeProductsModal

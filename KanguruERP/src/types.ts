@@ -187,6 +187,8 @@ export interface Product {
   warrantyDays?: number | null; // garantia em dias (vale no lugar dos meses); null = usa os meses
   isSerialized: boolean; // true for consoles, notebooks, motherboards, GPUs
   isUsed: boolean; // used vs new
+  // Estado (migration 20261216): Novo / Seminovo / Recondicionado. undefined = banco sem a coluna.
+  condition?: ProductCondition;
   variations?: ProductVariation[];
   isKit?: boolean;
   kitItems?: KitItem[];
@@ -254,6 +256,8 @@ export interface StockEntryLine {
   unitId: string;
   quantity: number;
 }
+
+export type ProductCondition = 'NOVO' | 'SEMINOVO' | 'RECONDICIONADO';
 
 export interface Service {
   id: string;

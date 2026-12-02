@@ -1,5 +1,6 @@
 ﻿import { FormEvent, KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from 'react';
 import { findProductWarranty, loadProductWarranties } from '../services/supabase/warranties';
+import { conditionLabel, findProductCondition, loadProductConditions } from '../services/supabase/productConditions';
 import { SUPPORT_EMAIL, SUPPORT_PHONE, formatSubscriptionDate, loadPosSubscription, readCachedSubscription, type PosSubscriptionState } from '../services/supabase/subscription';
 import {
   ArrowLeft,
@@ -1938,6 +1939,8 @@ export function App() {
     getPosCardFees().then(setCardFees).catch(() => undefined);
     // Garantia em dias/meses de cada produto (carrinho e linha "Garantia" do cupom).
     void loadProductWarranties();
+    // Estado (seminovo/recondicionado): selo na busca e no carrinho e linha no cupom.
+    void loadProductConditions();
   }, [screen]);
 
   useEffect(() => {
@@ -2906,6 +2909,9 @@ export function App() {
                     {item.itemType === 'SERVICE' ? 'Serviço' : 'Produto'} | {item.sku}
                     {item.brand ? ` | ${item.brand}` : ''}
                   </small>
+                  {item.itemType === 'PRODUCT' && conditionLabel(findProductCondition({ productId: item.id, sku: item.sku })) && (
+                    <span className="backorder-tag condition-tag">{conditionLabel(findProductCondition({ productId: item.id, sku: item.sku }))}</span>
+                  )}
                   {item.itemType === 'PRODUCT' && <small>{warrantyLabel(item.warrantyMonths, item.sku)}</small>}
                   {item.requiresUnitSelection && <small>Serializado: selecione a unidade.</small>}
                 </span>
@@ -2958,6 +2964,9 @@ export function App() {
                     <strong>{item.name}</strong>
                     {item.backorder && <span className="backorder-tag">Encomenda · sem estoque</span>}
                     {item.workOrderNumber && <span className="backorder-tag work-order-tag">OS nº {item.workOrderNumber}</span>}
+                    {item.itemType === 'PRODUCT' && conditionLabel(findProductCondition({ productId: item.id, sku: item.sku })) && (
+                      <span className="backorder-tag condition-tag">{conditionLabel(findProductCondition({ productId: item.id, sku: item.sku }))}</span>
+                    )}
                     <small>{item.itemType === 'SERVICE' ? 'Serviço' : 'Produto'} | {currency.format(item.sellPrice)} cada</small>
                     {item.serialUnit ? (
                       <>
