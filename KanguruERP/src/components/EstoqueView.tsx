@@ -26,7 +26,7 @@ import ValueInput from './ValueInput';
 import LabelPrintModal, { LabelRequest } from './LabelPrintModal';
 import MergeProductsModal from './MergeProductsModal';
 import NcmReviewModal from './NcmReviewModal';
-import { formatCest, formatNcm, suggestNcm } from '../db/ncmSuggest';
+import { fetchNetworkNcm, formatCest, formatNcm, suggestNcm, type NetworkNcm } from '../db/ncmSuggest';
 import DeleteProductModal from './DeleteProductModal';
 import LoosePartsPendingPanel from './LoosePartsPendingPanel';
 
@@ -186,6 +186,7 @@ export default function EstoqueView({
   const [newProdCondition, setNewProdCondition] = useState<ProductCondition>('NOVO');
   const [conditionFilter, setConditionFilter] = useState<'TODOS' | ProductCondition>('TODOS');
   const [ncmReviewOpen, setNcmReviewOpen] = useState(false);
+  const [formNetworkNcm, setFormNetworkNcm] = useState<Record<string, NetworkNcm>>({});
   const [newProdStore, setNewProdStore] = useState('');
   const [newProdQty, setNewProdQty] = useState(0);
   const [newProdMinStock, setNewProdMinStock] = useState('');
@@ -297,7 +298,7 @@ export default function EstoqueView({
   const productsWithoutNcm = products.filter(p => !p.archivedAt && !formatNcm(p.ncm));
   // Sugestao de NCM no cadastro: so quando o NCM ainda nao tem 8 numeros.
   const formNcmSuggestions = showAddProductModal && !formatNcm(newProdNcm)
-    ? suggestNcm(newProdName, products, editingProductId)
+    ? suggestNcm(newProdName, products, editingProductId, formNetworkNcm[newProdName.trim()] ?? null)
     : [];
   // Seletor de categoria: as da lista padrao primeiro (na ordem), depois qualquer outra que exista nos produtos.
   const categoryCounts = new Map<string, number>();
@@ -316,6 +317,18 @@ export default function EstoqueView({
     const matchesCondition = conditionFilter === 'TODOS' || productCondition(p) === conditionFilter;
     return matchesSearch && matchesCategory && matchesCondition;
   });
+
+  // Sugestao de NCM da rede: consulta o servidor 0,6 s depois de parar de digitar o nome.
+  useEffect(() => {
+    const name = newProdName.trim();
+    if (!showAddProductModal || name.length < 3 || formatNcm(newProdNcm) || formNetworkNcm[name] !== undefined) return;
+    const timer = window.setTimeout(() => {
+      fetchNetworkNcm([name]).then(result => {
+        setFormNetworkNcm(previous => ({ ...previous, [name]: result[name] ?? (null as unknown as NetworkNcm) }));
+      }).catch(() => undefined);
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [showAddProductModal, newProdName, newProdNcm, formNetworkNcm]);
 
   // Ao abrir o cadastro, mostra qual sera o proximo codigo automatico.
   useEffect(() => {
