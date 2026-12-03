@@ -1,7 +1,7 @@
 -- 20261217 - Sugestao de NCM pelos cadastros das outras empresas da MESMA rede
--- Desenho aprovado em 2026-12-02: so empresas da mesma rede (tenants.network_id); um NCM so e
--- sugerido quando pelo menos 2 empresas diferentes (fora a de quem pergunta) usam esse NCM em
--- produtos parecidos. Devolve SO o resultado agregado (NCM, CEST, categoria e quantas lojas):
+-- Desenho aprovado em 2026-12-02: so empresas da mesma rede (tenants.network_id); um NCM e
+-- sugerido quando outras empresas da rede usam esse NCM em produtos parecidos (minimo 1 por
+-- enquanto, porque a rede tem 2 empresas; subir para 2 quando crescer: ver HAVING abaixo). Devolve SO o resultado agregado (NCM, CEST, categoria e quantas lojas):
 -- nunca nome, preco, custo ou qual empresa. A conta e feita aqui no servidor.
 -- ADITIVA: so uma funcao nova, somente leitura. Nenhuma tabela ou funcao existente muda.
 --
@@ -92,7 +92,9 @@ BEGIN
              mode() WITHIN GROUP (ORDER BY category) AS category
       FROM best
       GROUP BY name, ncm_digits
-      HAVING count(DISTINCT tenant_id) >= 2
+      -- Minimo de empresas (fora a de quem pergunta): 1 enquanto a rede e pequena (decisao do
+      -- usuario em 2026-12-02, opcao B); subir para 2 quando a rede crescer (trocar so este numero).
+      HAVING count(DISTINCT tenant_id) >= 1
     ), ranked AS (
       SELECT per_ncm.*, row_number() OVER (PARTITION BY name ORDER BY stores DESC, ncm_digits) AS position
       FROM per_ncm
