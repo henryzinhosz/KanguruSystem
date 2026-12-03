@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Check, Loader2, X } from 'lucide-react';
 import type { Product } from '../types';
-import { formatCest, suggestNcm, type NcmSuggestion } from '../db/ncmSuggest';
+import { fetchNetworkNcm, formatCest, suggestNcm, type NcmSuggestion, type NetworkNcm } from '../db/ncmSuggest';
 
 // Produtos sem NCM: mostra a sugestao de cada um e aplica com um clique (so NCM e CEST; nao mexe
 // na categoria nem em mais nada). Sem sugestao: abre o cadastro normal pelo lapis do Catalogo.
@@ -18,10 +18,20 @@ export default function NcmReviewModal({ products, missing, onSave, onClose }: P
   const [done, setDone] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
 
+  // Sugestao da rede para todos os produtos sem NCM de uma vez (calculada no servidor).
+  const [network, setNetwork] = useState<Record<string, NetworkNcm>>({});
+  useEffect(() => {
+    let alive = true;
+    fetchNetworkNcm(missing.map(product => product.name)).then(result => { if (alive) setNetwork(result); }).catch(() => undefined);
+    return () => { alive = false; };
+    // so ao abrir
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const rows = useMemo(() => missing.map(product => ({
     product,
-    suggestions: suggestNcm(product.name, products, product.id),
-  })), [missing, products]);
+    suggestions: suggestNcm(product.name, products, product.id, network[product.name.trim()] ?? null),
+  })), [missing, products, network]);
 
   const apply = async (product: Product, suggestion: NcmSuggestion) => {
     setBusyId(product.id);
@@ -55,7 +65,7 @@ export default function NcmReviewModal({ products, missing, onSave, onClose }: P
         <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
           <div>
             <h3 className="text-base font-bold text-slate-900">Produtos sem NCM ({missing.length})</h3>
-            <p className="text-xs text-slate-500">Sem NCM o produto não sai em NFC-e. As sugestões vêm dos produtos parecidos da empresa e do nome. Confira com o contador.</p>
+            <p className="text-xs text-slate-500">Sem NCM o produto não sai em NFC-e. As sugestões vêm dos produtos parecidos da empresa, das outras lojas da rede e do nome. Confira com o contador.</p>
           </div>
           <button type="button" onClick={onClose} aria-label="Fechar" className="rounded p-1 text-slate-500 hover:bg-slate-100"><X className="h-4 w-4" /></button>
         </div>

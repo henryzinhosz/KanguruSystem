@@ -5,6 +5,19 @@
 // nada e preenchido sozinho e o contador do franqueado confere.
 
 import type { Product } from '../types';
+import { supabase } from './supabaseClient';
+
+// Sugestao das OUTRAS empresas da mesma rede (migration 20261217): so o agregado, calculado no
+// servidor (NCM usado por 2+ empresas em produtos parecidos). Sem a migration ou sem rede: vazio.
+export interface NetworkNcm { ncm: string; cest: string | null; category: string | null; stores: number }
+
+export async function fetchNetworkNcm(names: string[]): Promise<Record<string, NetworkNcm>> {
+  const unique = Array.from(new Set(names.map(name => name.trim()).filter(name => name.length >= 3))).slice(0, 1000);
+  if (unique.length === 0) return {};
+  const { data, error } = await supabase.rpc('suggest_network_ncm', { p_names: unique });
+  if (error || !data || typeof data !== 'object') return {};
+  return data as Record<string, NetworkNcm>;
+}
 
 export interface NcmSuggestion {
   ncm: string;            // formato 0000.00.00
@@ -81,8 +94,8 @@ export function formatNcm(value: string | null | undefined): string | null {
   return digits.length === 8 ? `${digits.slice(0, 4)}.${digits.slice(4, 6)}.${digits.slice(6)}` : null;
 }
 
-// Ate 2 sugestoes: primeiro a dos produtos parecidos da empresa, depois a da tabela de palavras.
-export function suggestNcm(name: string, products: Product[], excludeId?: string | null): NcmSuggestion[] {
+// Ate 3 sugestoes: produtos parecidos da empresa, depois os da rede, depois a tabela de palavras.
+export function suggestNcm(name: string, products: Product[], excludeId?: string | null, network?: NetworkNcm | null): NcmSuggestion[] {
   const text = normalizeName(name);
   if (text.length < 3) return [];
   const out: NcmSuggestion[] = [];
@@ -122,12 +135,22 @@ export function suggestNcm(name: string, products: Product[], excludeId?: string
     }
   }
 
-  // (2) Tabela de palavras.
+  // (2) Outras empresas da mesma rede (so o agregado).
+  if (network?.ncm) {
+    const same = out.find(item => item.ncm === network.ncm);
+    if (same) {
+      same.reason += ` · também usado por ${network.stores} lojas da rede`;
+    } else {
+      out.push({ ncm: network.ncm, cest: network.cest, category: network.category, reason: `usado por ${network.stores} lojas da rede em produtos parecidos` });
+    }
+  }
+
+  // (3) Tabela de palavras.
   const rule = RULES.find(item => item.test.test(text));
   if (rule && !out.some(item => item.ncm === rule.ncm)) {
     out.push({ ncm: rule.ncm, cest: rule.cest ?? null, category: rule.category, reason: `pelo nome (${rule.label})` });
   }
-  return out.slice(0, 2);
+  return out.slice(0, 3);
 }
 
 export function formatCest(value: string | null | undefined): string {
