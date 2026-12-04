@@ -1,18 +1,22 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
-import { Copy, ExternalLink, Plus, Printer, Search, ShoppingCart, Trash2, X } from 'lucide-react';
+import { Copy, ExternalLink, ImagePlus, Plus, Printer, Search, ShoppingCart, Trash2, X } from 'lucide-react';
 import { searchPosItems, type PosCatalogItem } from '../services/supabase/products';
 import type { PosSeller } from '../services/supabase/sellers';
-import type { PosStoreProfile } from '../services/supabase/terminal';
+import { getTerminalContext, type PosStoreProfile } from '../services/supabase/terminal';
 import { cardFeeRate, getPosCardFees, type CardFeeTable } from '../services/supabase/sales';
 import {
   PART_TYPES,
   cancelQuote,
   convertQuote,
   getQuoteSettings,
+  listQuoteImages,
   listQuotes,
+  quoteImageUrl,
   saveQuote,
   searchPartSuggestions,
+  setQuoteImage,
+  uploadQuoteImage,
   type PartSuggestion,
   type QuoteConversion,
   type QuoteKind,
@@ -111,10 +115,12 @@ interface EditorProps extends QuotesPanelProps {
   settings: QuoteSettings;
   fees: CardFeeTable | null;
   templates: QuoteRecord[];
+  images: Record<string, string>;
+  onImagesChanged: () => void;
   onClose: (message: string | null) => void;
 }
 
-function QuoteEditor({ mode, initial, seed, settings, fees, templates, seller, sellerSlot, loadStore, onConvert, onClose }: EditorProps) {
+function QuoteEditor({ mode, initial, seed, settings, fees, templates, images, onImagesChanged, seller, sellerSlot, loadStore, onConvert, onClose }: EditorProps) {
   const origin = initial ?? seed;
   const isTemplate = mode === 'TEMPLATE';
   const [quote, setQuote] = useState<QuoteRecord | null>(initial);
@@ -124,6 +130,10 @@ function QuoteEditor({ mode, initial, seed, settings, fees, templates, seller, s
   const [validUntil, setValidUntil] = useState(initial?.validUntil?.slice(0, 10) ?? dateAfter(settings.validDays));
   const [lines, setLines] = useState<DraftLine[]>(() => origin?.items.map((line) => lineFromRecord(line, settings.minMargin)) ?? [blankLine(settings.minMargin)]);
   const [dirty, setDirty] = useState(!initial);
+  // Foto do setup (vai no PDF e no link do WhatsApp). Orcamento feito de um setup herda a foto.
+  const savedImage = initial ? images[initial.quoteId] ?? null : null;
+  const [imagePath, setImagePath] = useState<string | null>(initial ? savedImage : seed ? images[seed.quoteId] ?? null : null);
+  const [imageBusy, setImageBusy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -208,6 +218,23 @@ function QuoteEditor({ mode, initial, seed, settings, fees, templates, seller, s
     setDirty(true);
     setTitle(template.title);
     setLines(template.items.map((line) => lineFromRecord(line, settings.minMargin)));
+    setImagePath(images[template.quoteId] ?? null);
+  }
+
+  async function pickImage(file: File | undefined) {
+    if (!file) return;
+    setImageBusy(true);
+    setError(null);
+    try {
+      const context = await getTerminalContext();
+      if (!context) throw new Error('Terminal não identificado.');
+      setImagePath(await uploadQuoteImage(context.tenantId, file));
+      setDirty(true);
+    } catch (imageError) {
+      setError(`Não foi possível enviar a foto: ${errorText(imageError)}`);
+    } finally {
+      setImageBusy(false);
+    }
   }
 
   async function persist(kind: QuoteKind, asNew: boolean, adminPassword: string | null) {
@@ -257,6 +284,16 @@ function QuoteEditor({ mode, initial, seed, settings, fees, templates, seller, s
       }
       setPasswordOpen(false);
       setPassword('');
+      // Foto: liga ao registro salvo quando mudou (registro novo comeca sem foto).
+      const baseline = asNew || !quote ? null : savedImage;
+      if (imagePath !== baseline) {
+        try {
+          await setQuoteImage(result.quote.quoteId, imagePath);
+          onImagesChanged();
+        } catch (imageError) {
+          setError(`Salvo, mas a foto não foi ligada: ${errorText(imageError)}`);
+        }
+      }
       if (kind === 'TEMPLATE' && mode === 'QUOTE') {
         setMessage(`Setup "${result.quote.title}" salvo.`);
         return;
@@ -295,7 +332,7 @@ function QuoteEditor({ mode, initial, seed, settings, fees, templates, seller, s
     if (!quote) return;
     setError(null);
     try {
-      await copyText(quoteWhatsappText(quote, await loadStore(), rate));
+      await copyText(quoteWhatsappText(quote, await loadStore(), rate, quoteImageUrl(imagePath)));
       setMessage('Texto copiado. É só colar no WhatsApp.');
     } catch (copyError) {
       setError(errorText(copyError));
@@ -306,7 +343,7 @@ function QuoteEditor({ mode, initial, seed, settings, fees, templates, seller, s
     if (!quote) return;
     setError(null);
     try {
-      await printQuote(quote, await loadStore(), rate);
+      await printQuote(quote, await loadStore(), rate, quoteImageUrl(imagePath));
     } catch (printError) {
       setError(errorText(printError));
     }
@@ -376,6 +413,25 @@ function QuoteEditor({ mode, initial, seed, settings, fees, templates, seller, s
               )}
             </>
           )}
+        </div>
+
+        <div className="qt-photo">
+          {imagePath
+            ? <img src={quoteImageUrl(imagePath) ?? ''} alt="Foto do computador" />
+            : <span className="qt-photo-empty">Sem foto</span>}
+          <div>
+            <strong>Foto do computador</strong>
+            <small>{isTemplate ? 'Aparece na lista de setups, no PDF e como link no WhatsApp.' : 'Vai no PDF e como link no WhatsApp (vem do setup escolhido).'}</small>
+            {!readOnly && (
+              <span className="qt-photo-actions">
+                <label className="text-action">
+                  <ImagePlus size={16} /> {imageBusy ? 'Enviando...' : imagePath ? 'Trocar foto' : 'Escolher foto'}
+                  <input type="file" accept="image/*" hidden disabled={imageBusy} onChange={(event) => { void pickImage(event.target.files?.[0]); event.target.value = ''; }} />
+                </label>
+                {imagePath && <button className="text-action qt-danger" type="button" onClick={() => { setImagePath(null); setDirty(true); }}>Tirar foto</button>}
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="qt-table">
@@ -518,6 +574,7 @@ export function QuotesPanel({ seller, sellerSlot, loadStore, onConvert }: Quotes
   const [query, setQuery] = useState('');
   const [rows, setRows] = useState<QuoteRecord[]>([]);
   const [templates, setTemplates] = useState<QuoteRecord[]>([]);
+  const [images, setImages] = useState<Record<string, string>>({});
   const [settings, setSettings] = useState<QuoteSettings | null>(null);
   const [fees, setFees] = useState<CardFeeTable | null>(null);
   const [loading, setLoading] = useState(true);
@@ -529,9 +586,10 @@ export function QuotesPanel({ seller, sellerSlot, loadStore, onConvert }: Quotes
     setLoading(true);
     setError(null);
     try {
-      const [found, allTemplates] = await Promise.all([listQuotes(kind, search), listQuotes('TEMPLATE', '')]);
+      const [found, allTemplates, allImages] = await Promise.all([listQuotes(kind, search), listQuotes('TEMPLATE', ''), listQuoteImages()]);
       setRows(found);
       setTemplates(allTemplates);
+      setImages(allImages);
     } catch (loadError) {
       setError(errorText(loadError));
     } finally {
@@ -568,6 +626,8 @@ export function QuotesPanel({ seller, sellerSlot, loadStore, onConvert }: Quotes
         settings={settings}
         fees={fees}
         templates={templates}
+        images={images}
+        onImagesChanged={() => { void listQuoteImages().then(setImages); }}
         seller={seller}
         sellerSlot={sellerSlot}
         loadStore={loadStore}
@@ -608,6 +668,9 @@ export function QuotesPanel({ seller, sellerSlot, loadStore, onConvert }: Quotes
           <div key={quote.quoteId} className="qt-row-wrap">
             <button type="button" className="wo-row" onClick={() => open(tab, quote)}>
               {!isTemplateTab && <span className="wo-row-number">nº {quote.quoteNumber}</span>}
+              {isTemplateTab && (images[quote.quoteId]
+                ? <img className="qt-row-photo" src={quoteImageUrl(images[quote.quoteId]) ?? ''} alt="" />
+                : <span className="qt-row-photo qt-photo-empty">Sem foto</span>)}
               <span className="wo-row-main">
                 <strong>{quote.title}</strong>
                 <small>{isTemplateTab ? `${quote.items.length} peça(s)` : [quote.customerName, quote.customerPhone, quote.sellerName].filter(Boolean).join(' · ') || 'Sem cliente informado'}</small>

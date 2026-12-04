@@ -152,6 +152,56 @@ export async function convertQuote(quoteId: string): Promise<QuoteConversion> {
   };
 }
 
+// ---- Foto dos setups (migration 20261218) ----
+// Bucket publico: o link vai no WhatsApp. Caminho <empresa>/<aleatorio>.jpg (impossivel de adivinhar).
+const QUOTE_IMAGE_BUCKET = 'quote-setup-images';
+
+// id do setup/orcamento -> caminho da foto. Antes da migration: sem fotos.
+export async function listQuoteImages(): Promise<Record<string, string>> {
+  const { data, error } = await supabase.rpc('get_pos_quote_images');
+  if (error) return {};
+  return (data ?? {}) as Record<string, string>;
+}
+
+export function quoteImageUrl(path: string | null | undefined): string | null {
+  if (!path) return null;
+  return supabase.storage.from(QUOTE_IMAGE_BUCKET).getPublicUrl(path).data.publicUrl;
+}
+
+// Reduz a foto (no maximo 1280 px, JPEG) para o envio ficar leve.
+async function shrinkImage(file: File): Promise<Blob> {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('Não foi possível preparar a foto.');
+  context.fillStyle = '#fff';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.82));
+  if (!blob) throw new Error('Não foi possível preparar a foto.');
+  return blob;
+}
+
+export async function uploadQuoteImage(tenantId: string, file: File): Promise<string> {
+  if (!file.type.startsWith('image/')) throw new Error('Escolha uma imagem (JPG, PNG ou WEBP).');
+  const blob = await shrinkImage(file);
+  const path = `${tenantId}/${crypto.randomUUID()}.jpg`;
+  const { error } = await supabase.storage.from(QUOTE_IMAGE_BUCKET).upload(path, blob, { contentType: 'image/jpeg', upsert: false });
+  if (error) throw error;
+  return path;
+}
+
+// Liga (ou tira, com null) a foto ao setup/orcamento; apaga o arquivo antigo se ninguem mais usa.
+export async function setQuoteImage(quoteId: string, path: string | null): Promise<void> {
+  const { data, error } = await supabase.rpc('set_pos_quote_image', { p_quote_id: quoteId, p_path: path });
+  if (error) throw error;
+  if (typeof data === 'string' && data) await supabase.storage.from(QUOTE_IMAGE_BUCKET).remove([data]);
+}
+
 export async function searchPartSuggestions(query: string): Promise<PartSuggestion[]> {
   const { data, error } = await supabase.rpc('search_pos_quote_parts', { p_query: query });
   if (error) throw error;

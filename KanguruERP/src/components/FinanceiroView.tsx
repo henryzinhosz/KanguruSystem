@@ -824,7 +824,7 @@ export default function FinanceiroView({
       )}
 
       {activeTab === 'recebimentos' && (
-        <ReceivablesPanel currentUser={currentUser} sales={sales} storeConfigs={storeConfigs} onOpenSettings={isAdmin ? () => openTab('configs') : undefined} />
+        <ReceivablesPanel currentUser={currentUser} sales={sales} storeConfigs={storeConfigs} onOpenSettings={isAdmin ? () => openTab('configs') : undefined} updateStoreConfig={updateStoreConfig} />
       )}
 
       {/* 1. VIEW: Livro caixa (Saidas) */}

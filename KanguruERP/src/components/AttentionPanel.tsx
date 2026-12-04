@@ -1,11 +1,11 @@
-import { AlertTriangle, CalendarClock, ChevronRight, Cpu, Film, HandCoins, Landmark, Package, Receipt, ReceiptText, Truck, Wallet, WifiOff, Wrench, X } from 'lucide-react';
+import { AlertTriangle, CalendarClock, ChevronRight, Cpu, FileText, Film, HandCoins, Landmark, Package, Receipt, ReceiptText, Truck, Wallet, WifiOff, Wrench, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { ErpAlert, ErpAlertKind } from '../db/insights';
 
 // "Precisa de atenção" (desenho aprovado em 2026-11-03): pendencias das lojas num lugar so.
 // Cada alerta fica ate o problema ser resolvido (sem "dispensar").
 
-export type AttentionTarget = 'estoque' | 'servicos' | 'financeiro' | 'contas' | 'areceber' | 'recebimentos' | 'agencia' | 'rastreios' | null;
+export type AttentionTarget = 'estoque' | 'servicos' | 'financeiro' | 'contas' | 'areceber' | 'recebimentos' | 'agencia' | 'rastreios' | 'documentos' | null;
 
 const KIND_INFO: Record<ErpAlertKind, { label: string; icon: LucideIcon; tone: string; target: AttentionTarget; hint?: string }> = {
   PECA_AVULSA: { label: 'Peças avulsas com custo pendente', icon: Cpu, tone: 'text-white bg-rose-600 border-rose-700', target: 'estoque', hint: 'Informe o custo no Catálogo para o lucro ficar certo' },
@@ -21,9 +21,10 @@ const KIND_INFO: Record<ErpAlertKind, { label: string; icon: LucideIcon; tone: s
   OFFLINE: { label: 'Vendas sem internet com divergência', icon: WifiOff, tone: 'text-amber-600 bg-amber-50 border-amber-100', target: 'financeiro' },
   VIDEO: { label: 'VideoMaker (Instagram)', icon: Film, tone: 'text-rose-600 bg-rose-50 border-rose-100', target: 'agencia', hint: 'Abra a Agência › Marketing › VideoMaker' },
   RASTREIO: { label: 'Encomendas', icon: Truck, tone: 'text-blue-600 bg-blue-50 border-blue-100', target: 'rastreios', hint: 'Fornecedores › Rastreios' },
+  DOCUMENTO: { label: 'Documentos da franquia', icon: FileText, tone: 'text-amber-600 bg-amber-50 border-amber-100', target: 'documentos', hint: 'Configurações › Documentos da franquia' },
 };
 
-const KIND_ORDER: ErpAlertKind[] = ['PECA_AVULSA', 'CONTA_PAGAR', 'CONTA_RECEBER', 'RECEBIMENTO', 'ESTOQUE', 'OS_ATRASADA', 'NOTA', 'CAIXA', 'OS_PARADA', 'RESERVA', 'OFFLINE', 'RASTREIO', 'VIDEO'];
+const KIND_ORDER: ErpAlertKind[] = ['PECA_AVULSA', 'CONTA_PAGAR', 'CONTA_RECEBER', 'RECEBIMENTO', 'DOCUMENTO', 'ESTOQUE', 'OS_ATRASADA', 'NOTA', 'CAIXA', 'OS_PARADA', 'RESERVA', 'OFFLINE', 'RASTREIO', 'VIDEO'];
 
 interface AttentionPanelProps {
   alerts: ErpAlert[];

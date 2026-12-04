@@ -2164,6 +2164,16 @@ small {
   .qt-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .qt-fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+/* Foto do setup (migration 20261218) */
+.qt-photo { display: flex; align-items: center; gap: 0.9rem; margin: 0 0 0.9rem; padding: 0.6rem; border: 1px solid #cbd5e1; border-radius: 12px; background: #f8fafc; }
+.qt-photo img { width: 132px; height: 96px; object-fit: cover; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; }
+.qt-photo > div { display: grid; gap: 0.2rem; }
+.qt-photo small { color: #64748b; }
+.qt-photo-empty { display: grid; place-items: center; width: 132px; height: 96px; border: 1px dashed #94a3b8; border-radius: 8px; color: #94a3b8; font-size: 0.75rem; background: #fff; }
+.qt-photo-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.2rem; }
+.qt-photo-actions label { display: inline-flex; align-items: center; gap: 0.3rem; cursor: pointer; }
+.qt-row-photo { width: 64px; height: 46px; object-fit: cover; border-radius: 6px; border: 1px solid #cbd5e1; flex-shrink: 0; }
+span.qt-row-photo { width: 64px; height: 46px; font-size: 0.65rem; }
 
 /* ===================================================================
    Visual 2026-11: PDV com a cara do ERP (Inter, cartoes brancos,

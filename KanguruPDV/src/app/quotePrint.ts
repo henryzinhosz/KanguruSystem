@@ -36,7 +36,7 @@ export async function copyText(text: string): Promise<void> {
   if (!copied) throw new Error('Não foi possível copiar o texto.');
 }
 
-export function quoteWhatsappText(quote: QuoteRecord, store: PosStoreProfile | null, rate: number): string {
+export function quoteWhatsappText(quote: QuoteRecord, store: PosStoreProfile | null, rate: number, photoUrl: string | null = null): string {
   const plan = installmentPlan(quote.totalPrice, rate);
   const lines = quote.items.map((item) => {
     const quantity = item.quantity > 1 ? `${item.quantity}x ` : '';
@@ -51,10 +51,11 @@ export function quoteWhatsappText(quote: QuoteRecord, store: PosStoreProfile | n
     `*Total à vista: ${currency.format(quote.totalPrice)}*`,
     `Ou em 12x de ${currency.format(plan.installment)} (total ${currency.format(plan.installmentTotal)})`,
     `Válido até ${formatDateOnly(quote.validUntil)}`,
+    ...(photoUrl ? ['', `Foto do computador: ${photoUrl}`] : []),
   ].join('\n');
 }
 
-function buildQuoteHtml(quote: QuoteRecord, store: PosStoreProfile | null, logo: string, rate: number): string {
+function buildQuoteHtml(quote: QuoteRecord, store: PosStoreProfile | null, logo: string, rate: number, photoUrl: string | null): string {
   const e = escapeHtml;
   const plan = installmentPlan(quote.totalPrice, rate);
   const storeLines = [
@@ -93,6 +94,8 @@ function buildQuoteHtml(quote: QuoteRecord, store: PosStoreProfile | null, logo:
   .totals { margin: 14px 0 0 auto; width: 55%; }
   .totals div { display: flex; justify-content: space-between; padding: 4px 0; }
   .totals .main { font-size: 15px; font-weight: bold; border-top: 2px solid #000; padding-top: 7px; }
+  .photo { text-align: center; margin: 4px 0 12px; }
+  .photo img { max-width: 100%; max-height: 85mm; object-fit: contain; border: 1px solid #ddd; }
   footer { margin-top: 18px; font-size: 11px; border-top: 1px solid #999; padding-top: 6px; }
 </style>
 </head>
@@ -106,6 +109,7 @@ function buildQuoteHtml(quote: QuoteRecord, store: PosStoreProfile | null, logo:
   </header>
   <div class="store">${storeLines.join('<br>')}</div>
   ${quote.customerName || quote.customerPhone ? `<div class="customer"><strong>Cliente:</strong> ${e([quote.customerName, quote.customerPhone].filter(Boolean).join(' · '))}</div>` : ''}
+  ${photoUrl ? `<div class="photo"><img src="${e(photoUrl)}" alt=""></div>` : ''}
   <table>
     <thead><tr><th>Tipo</th><th>Peça</th><th class="num">Qtd</th><th class="num">Valor</th><th class="num">Total</th></tr></thead>
     <tbody>${rows}</tbody>
@@ -119,6 +123,6 @@ function buildQuoteHtml(quote: QuoteRecord, store: PosStoreProfile | null, logo:
 </html>`;
 }
 
-export async function printQuote(quote: QuoteRecord, store: PosStoreProfile | null, rate: number) {
-  await printHtmlDocument(buildQuoteHtml(quote, store, new URL(logoUrl, window.location.href).href, rate));
+export async function printQuote(quote: QuoteRecord, store: PosStoreProfile | null, rate: number, photoUrl: string | null = null) {
+  await printHtmlDocument(buildQuoteHtml(quote, store, new URL(logoUrl, window.location.href).href, rate, photoUrl));
 }
