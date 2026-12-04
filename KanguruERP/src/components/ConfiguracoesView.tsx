@@ -7,9 +7,11 @@ import ManagerPasswordPanel from './ManagerPasswordPanel';
 import TenantUsersPanel from './TenantUsersPanel';
 import AuditLogPanel from './AuditLogPanel';
 import FranchiseeContactPanel from './FranchiseeContactPanel';
+import FranchiseDocumentsPanel from './FranchiseDocumentsPanel';
 
 interface ConfiguracoesViewProps {
   currentUser: User;
+  initialTab?: 'documentos';
   storeConfigs: StoreConfig[];
   pdvOperators: PdvOperator[];
   updateCurrentUserDisplayName: (displayName: string) => Promise<void>;
@@ -86,6 +88,7 @@ const createUnitId = (tradeName: string) => {
 
 export default function ConfiguracoesView({
   currentUser,
+  initialTab,
   storeConfigs,
   pdvOperators,
   updateCurrentUserDisplayName,
@@ -113,13 +116,13 @@ export default function ConfiguracoesView({
   const [operatorMessage, setOperatorMessage] = useState('');
   const [operatorError, setOperatorError] = useState('');
   const canManageOperators = currentUser.role === UserRole.ADMIN || currentUser.role === UserRole.MANAGER;
-  type SettingsTab = 'conta' | 'lojas' | 'pdv' | 'usuarios' | 'registro';
-  const [settingsTab, setSettingsTab] = useState<SettingsTab>('conta');
+  type SettingsTab = 'conta' | 'lojas' | 'pdv' | 'usuarios' | 'registro' | 'documentos';
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>(initialTab ?? 'conta');
   const settingsTabs = ([
     ['conta', 'Minha conta'],
     ['lojas', 'Lojas'],
     ...(canManageOperators ? [['pdv', 'Configurações do PDV']] : []),
-    ...(currentUser.role === UserRole.ADMIN ? [['usuarios', 'Usuários do ERP'], ['registro', 'Registro de ações']] : []),
+    ...(currentUser.role === UserRole.ADMIN ? [['usuarios', 'Usuários do ERP'], ['registro', 'Registro de ações'], ['documentos', 'Documentos da franquia']] : []),
   ] as [SettingsTab, string][]);
   // Janela da loja dividida em abas.
   const [storeSection, setStoreSection] = useState<StoreSection>('dados');
@@ -449,6 +452,7 @@ export default function ConfiguracoesView({
 
       {settingsTab === 'usuarios' && currentUser.role === UserRole.ADMIN && <TenantUsersPanel currentUser={currentUser} storeConfigs={storeConfigs} />}
       {settingsTab === 'registro' && currentUser.role === UserRole.ADMIN && <AuditLogPanel storeConfigs={storeConfigs} />}
+      {settingsTab === 'documentos' && currentUser.role === UserRole.ADMIN && currentUser.tenantId && <FranchiseDocumentsPanel tenantId={currentUser.tenantId} viewer="FRANQUEADO" />}
 
       {storeModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" role="presentation" onKeyDown={event => { if (event.key === 'Escape') closeStoreModal(); }}>

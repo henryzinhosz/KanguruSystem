@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import {
-  AlertTriangle, ArrowLeft, Banknote, Boxes, Building2, CalendarDays, ClipboardList, CreditCard, DollarSign, MonitorSmartphone,
+  AlertTriangle, ArrowLeft, Banknote, Boxes, Building2, CalendarDays, ClipboardList, CreditCard, DollarSign, FileText, MonitorSmartphone,
   Package, Percent, ReceiptText, RefreshCw, RotateCcw, ShoppingCart, TrendingUp, UserRound, Users, Wallet, Wrench,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -14,10 +14,11 @@ import {
   type FranchiseSellerRow, type FranchiseServices, type FranchiseStock, type NetworkFranchise, type NetworkStoreMetrics,
 } from '../db/network';
 import { Dropdown, PERIOD_ORDER } from './NetworkFilters';
+import FranchiseDocumentsPanel from './FranchiseDocumentsPanel';
 
 // Ficha completa de uma franquia no Painel da Rede (etapa 2). So leitura.
 
-type Section = 'financeiro' | 'produtos' | 'estoque' | 'equipe' | 'servicos' | 'operacao' | 'clientes';
+type Section = 'financeiro' | 'produtos' | 'estoque' | 'equipe' | 'servicos' | 'operacao' | 'clientes' | 'documentos';
 
 const SECTIONS: { id: Section; label: string; icon: LucideIcon }[] = [
   { id: 'financeiro', label: 'Financeiro', icon: DollarSign },
@@ -27,6 +28,7 @@ const SECTIONS: { id: Section; label: string; icon: LucideIcon }[] = [
   { id: 'servicos', label: 'Serviços / OS', icon: Wrench },
   { id: 'operacao', label: 'Operação', icon: MonitorSmartphone },
   { id: 'clientes', label: 'Clientes', icon: UserRound },
+  { id: 'documentos', label: 'Documentos', icon: FileText },
 ];
 
 const PAYMENT_LABELS: Record<string, string> = {
@@ -110,6 +112,7 @@ export default function NetworkFranchiseDetail({ franchise, onBack }: { franchis
       {section === 'servicos' && <ServicesSection {...filters} />}
       {section === 'operacao' && <OperationsSection {...filters} />}
       {section === 'clientes' && <CustomersSection {...filters} />}
+      {section === 'documentos' && <FranchiseDocumentsPanel tenantId={franchise.tenantId} viewer="REDE" />}
     </div>
   );
 }

@@ -23,6 +23,7 @@ export function rulesOf(store: StoreConfig | undefined): SettlementRules {
     credito: saved.credito ?? DEFAULT_SETTLEMENT_RULES.credito,
     businessDays: saved.businessDays === 'MON_FRI' ? 'MON_FRI' : 'MON_SAT',
     extraHolidays: Array.isArray(saved.extraHolidays) ? saved.extraHolidays : [],
+    ...(Array.isArray(saved.stoneCodes) ? { stoneCodes: saved.stoneCodes.map(String) } : {}),
   };
 }
 

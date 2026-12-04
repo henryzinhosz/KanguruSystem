@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowDownCircle, ArrowUpCircle, CalendarClock, CheckCircle2, ChevronDown, ChevronRight, Landmark, Percent, X } from 'lucide-react';
+import { ArrowDownCircle, ArrowUpCircle, CalendarClock, CheckCircle2, ChevronDown, ChevronRight, FileUp, Landmark, Percent, X } from 'lucide-react';
 import type { PayableBill, Sale, StoreConfig, User } from '../types';
 import ValueInput from './ValueInput';
+import StoneImportModal from './StoneImportModal';
 import {
   addDaysKey,
   buildReceivables,
@@ -26,6 +27,7 @@ interface ReceivablesPanelProps {
   sales: Sale[];
   storeConfigs: StoreConfig[];
   onOpenSettings?: () => void;
+  updateStoreConfig?: (unitId: string, updated: Partial<StoreConfig>) => unknown;
 }
 
 type Period = 'ESTE_MES' | 'MES_PASSADO' | 'PROXIMOS_7' | 'PERSONALIZADO';
@@ -53,7 +55,7 @@ interface DayRow {
   entries: ReceivableEntry[];
 }
 
-export default function ReceivablesPanel({ sales, storeConfigs, onOpenSettings }: ReceivablesPanelProps) {
+export default function ReceivablesPanel({ sales, storeConfigs, onOpenSettings, updateStoreConfig }: ReceivablesPanelProps) {
   const stores = useMemo(() => storeConfigs.filter(store => store.unitId !== 'central'), [storeConfigs]);
   const storeName = (unitId: string) => stores.find(store => store.unitId === unitId)?.tradeName || unitId;
   const today = todayKey();
@@ -69,6 +71,7 @@ export default function ReceivablesPanel({ sales, storeConfigs, onOpenSettings }
   // Contas a receber em aberto (migration 20261208): entram no "Entra x sai" pelo vencimento.
   const [openReceivables, setOpenReceivables] = useState<OpenInstallment[]>([]);
   const [checking, setChecking] = useState<DayRow | null>(null);
+  const [stoneOpen, setStoneOpen] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
 
@@ -216,6 +219,9 @@ export default function ReceivablesPanel({ sales, storeConfigs, onOpenSettings }
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-2">
+          <button type="button" onClick={() => setStoneOpen(true)} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 font-bold text-emerald-700">
+            <FileUp className="w-4 h-4" />Importar extrato da Stone
+          </button>
           <label className="space-y-1">
             <span className="block font-bold text-slate-500">Período (data do repasse)</span>
             <select value={period} onChange={event => setPeriod(event.target.value as Period)} className={inputClass}>
@@ -411,6 +417,21 @@ export default function ReceivablesPanel({ sales, storeConfigs, onOpenSettings }
           </table>
         </div>
       </div>
+
+      {stoneOpen && (
+        <StoneImportModal
+          entries={allEntries}
+          stores={stores}
+          updateStoreConfig={updateStoreConfig}
+          onClose={() => setStoneOpen(false)}
+          onDone={async text => {
+            setStoneOpen(false);
+            setError('');
+            setMessage(text);
+            await loadChecks();
+          }}
+        />
+      )}
 
       {checking && (
         <CheckModal

@@ -392,6 +392,7 @@ export interface SettlementRules {
   credito: SettlementRule;
   businessDays: 'MON_SAT' | 'MON_FRI';
   extraHolidays: string[]; // "MM-DD", vale todo ano
+  stoneCodes?: string[];   // Stonecodes desta loja (importacao do extrato da Stone)
 }
 
 export const SALE_PAYMENT_METHOD_LABELS: Record<SalePaymentMethod, string> = {

@@ -40,6 +40,7 @@ import {
   type PayableInput,
 } from '../db/payables';
 import { toLocalDateKey } from '../db/finance';
+import { parseBoleto } from '../db/boleto';
 
 // Contas a pagar (desenho aprovado em 2026-11-19): conta unica, parcelada ou que se repete
 // todo mes. Ao pagar, vira despesa na data do pagamento (Lucro Real Operacional, DRE e Painel
@@ -688,6 +689,22 @@ function PayableFormModal({ bill, stores, suppliers, categories, tenantId, onClo
   const [error, setError] = useState('');
 
   const digits = barcode.replace(/\D/g, '');
+  const boleto = useMemo(() => parseBoleto(barcode), [barcode]);
+  const singleAmount = mode === 'UNICA' || !!bill;
+  const amountMismatch = boleto?.valid && singleAmount && boleto.amount !== null && amount !== null && amount > 0
+    && Math.abs(amount - boleto.amount) > 0.004;
+  const dateMismatch = boleto?.valid && boleto.dueDate !== null && !!dueDate && dueDate !== boleto.dueDate
+    && !(mode === 'PARCELADA' && !bill);
+
+  // Colou/bipou o boleto: preenche valor e vencimento que ainda estao vazios.
+  const changeBarcode = (value: string) => {
+    setBarcode(value);
+    const info = parseBoleto(value);
+    if (!info?.valid) return;
+    if ((!amount || amount <= 0) && info.amount !== null && singleAmount) setAmount(info.amount);
+    if (!dueDate && info.dueDate) setDueDate(info.dueDate);
+    if (!method) setMethod('BOLETO');
+  };
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -698,6 +715,7 @@ function PayableFormModal({ bill, stores, suppliers, categories, tenantId, onClo
     if (!dueDate) return setError('Informe o vencimento.');
     if (supplierId === 'custom' && !supplierName.trim()) return setError('Digite o nome do fornecedor ou escolha "Sem fornecedor".');
     if (digits && ![44, 47, 48].includes(digits.length)) return setError('Código de barras inválido: são 44, 47 ou 48 números.');
+    if (boleto && !boleto.valid) return setError(`Código de barras inválido: ${boleto.problem ?? 'confira os números.'}`);
     const offsets = termOffsets(frequency, customTerm);
     const isTerm = frequency in SUPPLIER_TERMS || frequency === 'OUTRO';
     if (!bill && mode === 'PARCELADA' && isTerm) {
@@ -947,9 +965,33 @@ function PayableFormModal({ bill, stores, suppliers, categories, tenantId, onClo
 
         <label className="block space-y-1">
           <span className="font-bold text-slate-700">Código de barras / linha digitável</span>
-          <input value={barcode} onChange={event => setBarcode(event.target.value)} placeholder="Cole ou bipe o código do boleto" className={`${inputClass} font-mono`} />
-          {digits && <span className={`text-[10px] ${[44, 47, 48].includes(digits.length) ? 'text-emerald-600' : 'text-amber-600'}`}>{digits.length} números</span>}
+          <input value={barcode} onChange={event => changeBarcode(event.target.value)} placeholder="Cole ou bipe o código do boleto: valor e vencimento são preenchidos sozinhos" className={`${inputClass} font-mono`} />
+          {digits && !boleto && <span className="text-[10px] text-amber-600">{digits.length} números (boleto tem 44, 47 ou 48)</span>}
+          {boleto && !boleto.valid && <span className="text-[10px] font-bold text-rose-600">{boleto.problem}</span>}
+          {boleto?.valid && (
+            <span className="block text-[10px] text-emerald-700">
+              {boleto.kind === 'BANCARIO' ? 'Boleto bancário' : 'Conta de consumo / tributo'} conferido
+              {boleto.amount !== null ? ` · valor ${money(boleto.amount)}` : ' · sem valor no código'}
+              {boleto.dueDate ? ` · vence ${boleto.dueDate.split('-').reverse().join('/')}` : boleto.kind === 'CONSUMO' ? ' · vencimento não vem no código: confira na conta' : ' · sem vencimento no código'}
+            </span>
+          )}
         </label>
+        {(amountMismatch || dateMismatch) && boleto && (
+          <div className="rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-[11px] text-amber-800 space-y-1">
+            {amountMismatch && boleto.amount !== null && (
+              <p className="flex flex-wrap items-center justify-between gap-2">
+                <span>O boleto diz <b>{money(boleto.amount)}</b>, mas o valor digitado é {money(amount ?? 0)}.</span>
+                <button type="button" onClick={() => setAmount(boleto.amount)} className="rounded-md bg-amber-600 px-2 py-0.5 font-bold text-white hover:bg-amber-700">Usar o do boleto</button>
+              </p>
+            )}
+            {dateMismatch && boleto.dueDate && (
+              <p className="flex flex-wrap items-center justify-between gap-2">
+                <span>O boleto vence em <b>{boleto.dueDate.split('-').reverse().join('/')}</b>, mas o vencimento digitado é {dueDate.split('-').reverse().join('/')}.</span>
+                <button type="button" onClick={() => setDueDate(boleto.dueDate ?? dueDate)} className="rounded-md bg-amber-600 px-2 py-0.5 font-bold text-white hover:bg-amber-700">Usar o do boleto</button>
+              </p>
+            )}
+          </div>
+        )}
 
         <div className="grid grid-cols-2 gap-3">
           <label className="block space-y-1">

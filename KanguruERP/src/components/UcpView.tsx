@@ -19,8 +19,9 @@ import {
   X
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { Sparkles, Wallet } from 'lucide-react';
+import { FileText, Sparkles, Wallet } from 'lucide-react';
 import BillingPanel from './BillingPanel';
+import FranchiseDocumentsPanel from './FranchiseDocumentsPanel';
 import AgencyAdminPanel from './AgencyAdminPanel';
 import { getTenantBilling, setTenantSubscriptionManual, syncPlatformSubscriptions } from '../db/billing';
 import { PdvOperator, PlatformPosTerminal, PlatformTenant, PlatformTenantDetails, PosTerminalActivation, PosTerminalActivationStatus, StoreNfceStatus, SubscriptionStatus } from '../types';
@@ -64,7 +65,7 @@ const activationStatusClassName: Record<PosTerminalActivationStatus, string> = {
 };
 
 type UcpSection = 'clientes' | 'redes';
-type DetailTab = 'lojas' | 'cobranca' | 'agencia' | 'terminais' | 'usuarios' | 'vendedores';
+type DetailTab = 'lojas' | 'cobranca' | 'agencia' | 'documentos' | 'terminais' | 'usuarios' | 'vendedores';
 
 const UCP_NAV: { id: UcpSection; name: string; icon: LucideIcon; description: string }[] = [
   { id: 'clientes', name: 'Clientes', icon: Building2, description: 'Franqueados que usam o sistema: assinatura, lojas, PDVs e acessos.' },
@@ -75,6 +76,7 @@ const DETAIL_TABS: { id: DetailTab; name: string; icon: LucideIcon }[] = [
   { id: 'lojas', name: 'Lojas e notas', icon: Store },
   { id: 'cobranca', name: 'Cobrança', icon: Wallet },
   { id: 'agencia', name: 'Agência de IA', icon: Sparkles },
+  { id: 'documentos', name: 'Documentos', icon: FileText },
   { id: 'terminais', name: 'Terminais PDV', icon: KeyRound },
   { id: 'usuarios', name: 'Usuários do ERP', icon: UserRound },
   { id: 'vendedores', name: 'Vendedores do PDV', icon: Users },
@@ -575,10 +577,10 @@ export default function UcpView({ onBackToErp }: UcpViewProps) {
             <div className="flex flex-wrap gap-1 border-b border-slate-200">
               {DETAIL_TABS.map(tab => {
                 const Icon = tab.icon;
-                const count = tab.id === 'lojas' ? selectedTenant.stores.length : tab.id === 'terminais' ? posTerminals.length : tab.id === 'usuarios' ? selectedTenant.users.length : pdvOperators.length;
+                const count = tab.id === 'lojas' ? selectedTenant.stores.length : tab.id === 'terminais' ? posTerminals.length : tab.id === 'usuarios' ? selectedTenant.users.length : tab.id === 'vendedores' ? pdvOperators.length : null;
                 return (
                   <button key={tab.id} type="button" onClick={() => setDetailTab(tab.id)} className={`-mb-px inline-flex items-center gap-1.5 border-b-2 px-3 py-2.5 font-bold ${detailTab === tab.id ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
-                    <Icon className="h-4 w-4" />{tab.name}<span className="rounded bg-slate-100 px-1.5 text-[10px] text-slate-600">{count}</span>
+                    <Icon className="h-4 w-4" />{tab.name}{count !== null && <span className="rounded bg-slate-100 px-1.5 text-[10px] text-slate-600">{count}</span>}
                   </button>
                 );
               })}
@@ -635,6 +637,10 @@ export default function UcpView({ onBackToErp }: UcpViewProps) {
 
             {detailTab === 'agencia' && (
               <AgencyAdminPanel tenantId={selectedTenant.tenant.id} />
+            )}
+
+            {detailTab === 'documentos' && (
+              <FranchiseDocumentsPanel tenantId={selectedTenant.tenant.id} viewer="PLATAFORMA" />
             )}
 
             {detailTab === 'terminais' && (

@@ -9,6 +9,7 @@ import { listCardAportes, loadPayoutWatch, type CardAporte, type PayoutWatch } f
 import { addPayoutDays, buildReceivables, listPayoutChecks, rulesOf, type PayoutCheck } from './receivables';
 import { listVideoMakerAlerts } from './videoMaker';
 import { isProblem, listShipmentTrackings } from './shipmentTracking';
+import { documentStatus, listFranchiseDocuments } from './franchiseDocuments';
 
 interface PayoutWatchData {
   watch: PayoutWatch[];
@@ -117,6 +118,18 @@ async function loadTrackingAlerts(): Promise<ErpAlert[]> {
   });
 }
 
+// Documentos da franquia vencidos ou vencendo em 30 dias (so o dono).
+async function loadDocumentAlerts(): Promise<ErpAlert[]> {
+  const documents = await listFranchiseDocuments();
+  const expired = documents.filter(doc => documentStatus(doc.expiresOn).status === 'VENCIDO');
+  const soon = documents.filter(doc => documentStatus(doc.expiresOn).status === 'VENCE_LOGO');
+  const fmt = (key: string | null) => (key ? key.split('-').reverse().join('/') : '');
+  const list: ErpAlert[] = [];
+  if (expired.length) list.push({ kind: 'DOCUMENTO', unitId: '', ref: 'documentos-vencidos', title: `${expired.length} documento(s) vencido(s)`, detail: expired.slice(0, 4).map(doc => `${doc.name} (${fmt(doc.expiresOn)})`).join(', '), date: null });
+  if (soon.length) list.push({ kind: 'DOCUMENTO', unitId: '', ref: 'documentos-vencendo', title: `${soon.length} documento(s) vencendo nos próximos 30 dias`, detail: soon.slice(0, 4).map(doc => `${doc.name} (${fmt(doc.expiresOn)})`).join(', '), date: null });
+  return list;
+}
+
 // Alertas "Precisa de atenção" e comunicados da rede para o ERP do franqueado.
 // Recarrega a cada 5 minutos; antes das migrations 20261118/20261119 fica vazio (sem erro na tela).
 const REFRESH_MS = 5 * 60 * 1000;
@@ -146,21 +159,23 @@ export function useFranchiseeInsights(
     setAlertsLoading(true);
     try {
       const emptyPayout: PayoutWatchData = { watch: [], checks: [], aportes: [] };
-      const [server, payables, receivables, payout, videos, trackings] = await Promise.all([
+      const isOwner = currentUser?.role === UserRole.ADMIN;
+      const [server, payables, receivables, payout, videos, trackings, documents] = await Promise.all([
         listErpAlerts().catch(() => [] as ErpAlert[]),
         seesFinance ? loadPayableAlerts().catch(() => [] as ErpAlert[]) : Promise.resolve([] as ErpAlert[]),
         seesFinance ? loadReceivableAlerts().catch(() => [] as ErpAlert[]) : Promise.resolve([] as ErpAlert[]),
         seesFinance ? loadPayoutWatchData().catch(() => emptyPayout) : Promise.resolve(emptyPayout),
         usesAgency ? loadVideoAlerts().catch(() => [] as ErpAlert[]) : Promise.resolve([] as ErpAlert[]),
         seesSuppliers ? loadTrackingAlerts().catch(() => [] as ErpAlert[]) : Promise.resolve([] as ErpAlert[]),
+        isOwner ? loadDocumentAlerts().catch(() => [] as ErpAlert[]) : Promise.resolve([] as ErpAlert[]),
       ]);
-      setServerAlerts([...server, ...videos, ...trackings]);
+      setServerAlerts([...documents, ...server, ...videos, ...trackings]);
       setPayableAlerts([...payables, ...receivables]);
       setPayoutData(payout);
     } finally {
       setAlertsLoading(false);
     }
-  }, [enabled, seesFinance, usesAgency, seesSuppliers]);
+  }, [enabled, seesFinance, usesAgency, seesSuppliers, currentUser?.role]);
 
   const reloadAnnouncements = useCallback(async () => {
     if (!enabled) return;

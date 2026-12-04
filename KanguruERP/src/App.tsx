@@ -42,8 +42,11 @@ import {
   Users,
   ClipboardCheck,
   Megaphone,
-  Sparkles
+  Sparkles,
+  Globe2
 } from 'lucide-react';
+import CurrencyTicker from './components/CurrencyTicker';
+import CurrencyView from './components/CurrencyView';
 
 import { isBlockedStatus, useSubscriptionState } from './db/billing';
 import { SubscriptionBlockedScreen, SubscriptionOverdueBanner } from './components/SubscriptionNotice';
@@ -94,7 +97,7 @@ export default function App() {
   } = useErpStore();
 
   // Active Main View Tab
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'estoque' | 'balanco' | 'servicos' | 'clientes' | 'vendas' | 'caixa' | 'financeiro' | 'admin' | 'configuracoes' | 'comunicados' | 'agencia'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'estoque' | 'balanco' | 'servicos' | 'clientes' | 'vendas' | 'caixa' | 'financeiro' | 'admin' | 'configuracoes' | 'comunicados' | 'agencia' | 'cotacao'>('dashboard');
   const [attentionOpen, setAttentionOpen] = useState(false);
   // Aba aberta por um alerta ou por um link entre as duas partes (Caixa e Contas / Resultados).
   const [financeiroTab, setFinanceiroTab] = useState<FinanceiroTab | undefined>(undefined);
@@ -107,6 +110,9 @@ export default function App() {
   // Fornecedores: aba inicial quando vem do sino (ex.: Rastreios).
   const [adminSection, setAdminSection] = useState<'contas' | 'catalogos' | 'rastreios'>('contas');
   const [adminKey, setAdminKey] = useState(0);
+  // Configuracoes: aba inicial quando vem do sino (Documentos da franquia).
+  const [settingsTab, setSettingsTab] = useState<'documentos' | undefined>(undefined);
+  const [settingsKey, setSettingsKey] = useState(0);
   const navigateFromAlert = (target: Exclude<AttentionTarget, null>) => {
     if (target === "contas" || target === "areceber" || target === "recebimentos") {
       openFinanceTab(target);
@@ -116,6 +122,12 @@ export default function App() {
       setAdminSection('rastreios');
       setAdminKey(key => key + 1);
       setActiveTab('admin');
+      return;
+    }
+    if (target === 'documentos') {
+      setSettingsTab('documentos');
+      setSettingsKey(key => key + 1);
+      setActiveTab('configuracoes');
       return;
     }
     setFinanceiroTab(undefined);
@@ -138,6 +150,7 @@ export default function App() {
   const agencyReturnTab = useRef<typeof activeTab>('dashboard');
   useEffect(() => {
     if (activeTab !== 'agencia') agencyReturnTab.current = activeTab;
+    if (activeTab !== 'configuracoes') setSettingsTab(undefined);
   }, [activeTab]);
   // Volta do login do Instagram (VideoMaker): ?instagram=ok|erro&motivo=...&loja=...
   const [instagramReturn, setInstagramReturn] = useState<{ ok: boolean; reason: string; unitId: string } | null>(() => {
@@ -224,6 +237,7 @@ export default function App() {
     { id: 'caixa', name: 'Caixa e Contas', icon: PiggyBank },
     { id: 'financeiro', name: 'Resultados', icon: DollarSign },
     { id: 'admin', name: 'Fornecedores', icon: FileSpreadsheet },
+    { id: 'cotacao', name: 'Cotação de moedas', icon: Globe2 },
     { id: 'configuracoes', name: 'Configurações', icon: Settings },
     { id: 'comunicados', name: 'Comunicados', icon: Megaphone },
     { id: 'agencia', name: 'Agência de IA', icon: Sparkles }
@@ -245,6 +259,7 @@ export default function App() {
   const canOpen = (id: (typeof navigationItems)[number]['id']) => {
     // Comunicados da rede: so aparece quando a empresa recebeu algum.
     if (id === 'comunicados') return insights.announcements.length > 0;
+    if (id === 'cotacao') return true; // cotacao e publica: todos os logins do ERP veem
     if (currentUser.role === UserRole.ADMIN) return true;
     if (id === 'configuracoes') return false;
     const area = AREA_BY_TAB[id];
@@ -268,6 +283,7 @@ export default function App() {
         alertCount={insights.alerts.length}
         onAlertsClick={() => { setAttentionOpen(true); void insights.reloadAlerts(); }}
       />
+      <CurrencyTicker onOpen={() => { setFinanceiroTab(undefined); setActiveTab('cotacao'); }} />
       {attentionOpen && (
         <AttentionDrawer
           alerts={insights.alerts}
@@ -350,6 +366,8 @@ export default function App() {
           {tab === 'comunicados' && (
             <AnnouncementsView announcements={insights.announcements} onRead={insights.reloadAnnouncements} />
           )}
+
+          {tab === 'cotacao' && <CurrencyView currentUser={currentUser} />}
 
           {tab === 'dashboard' && (
             <DashboardView 
@@ -484,7 +502,9 @@ export default function App() {
           )}
 
           {tab === 'configuracoes' && (
+            <Fragment key={settingsKey}>
             <ConfiguracoesView
+              initialTab={settingsTab}
               currentUser={currentUser}
               storeConfigs={storeConfigs}
               pdvOperators={pdvOperators}
@@ -494,6 +514,7 @@ export default function App() {
               savePdvOperator={savePdvOperator}
               deletePdvOperator={deletePdvOperator}
             />
+            </Fragment>
           )}
         </main>
       </div>
