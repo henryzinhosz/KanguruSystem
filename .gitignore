@@ -37,3 +37,6 @@ KanguruPDV/release/
 /SistemaAntigo/
 
 Agencia/
+
+# Videos e arquivos de referencia do usuario (grandes; nunca versionar)
+/Arquivos/
