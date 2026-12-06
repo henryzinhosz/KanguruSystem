@@ -3,7 +3,11 @@ import { Printer, Search, Tag, X } from 'lucide-react';
 import { supabaseService } from '../db/supabaseService';
 import { formatMoney } from '../db/finance';
 import { StoreConfig } from '../types';
-import { LabelData, LabelSize, loadLabelSize, printLabels, saveLabelSize } from './labelPrint';
+import ValueInput from './ValueInput';
+import {
+  LABEL_FORMAT_NAMES, LabelData, LabelFormat, LabelLayout, LabelSettings,
+  loadLabelSettings, pageWidthOf, printLabels, resolveLabelLayout, saveLabelSettings,
+} from './labelPrint';
 
 // Janela de etiquetas: aberta depois de uma entrada de estoque ("Imprimir N etiquetas?")
 // ou pelo botao de etiqueta na lista de produtos (reimprimir).
@@ -26,7 +30,8 @@ const normalize = (value: string) => value.toUpperCase().replace(/[^A-Z0-9]/g, '
 
 export default function LabelPrintModal({ request, storeConfigs, onClose }: Props) {
   const { product } = request;
-  const [size, setSize] = useState<LabelSize>(loadLabelSize);
+  const [settings, setSettings] = useState<LabelSettings>(loadLabelSettings);
+  const layout = resolveLabelLayout(settings);
   const [quantity, setQuantity] = useState(String(request.quantity ?? 1));
   const [serials, setSerials] = useState<{ serial: string; storeName: string }[]>(
     (request.serials ?? []).map(serial => ({ serial, storeName: '' })),
@@ -86,10 +91,42 @@ export default function LabelPrintModal({ request, storeConfigs, onClose }: Prop
     const labels: LabelData[] = product.isSerialized
       ? serials.filter(row => selected.has(row.serial)).map(row => ({ ...base, serial: row.serial }))
       : Array.from({ length: count }, () => base);
-    saveLabelSize(size);
-    printLabels(labels, size);
+    saveLabelSettings(settings);
+    printLabels(labels, layout);
     onClose();
   }
+
+  // Uma linha do rolo com o contorno de cada etiqueta, para acertar espaco e margem.
+  function printAlignmentTest() {
+    saveLabelSettings(settings);
+    const sample: LabelData = { name: product.name, price: product.sellPrice, code: product.sku, serial: product.isSerialized ? 'TESTE123456' : undefined };
+    printLabels(Array.from({ length: layout.columns }, () => sample), layout, { outline: true });
+  }
+
+  function chooseFormat(format: LabelFormat) {
+    setSettings(previous => ({ ...previous, format }));
+  }
+
+  function changeCustom(field: keyof LabelLayout, value: number | null) {
+    // Guarda o que foi digitado (o limite entra so ao imprimir), para nao atrapalhar a digitacao.
+    setSettings(previous => ({ ...previous, custom: { ...previous.custom, [field]: value ?? 0 } }));
+  }
+
+  // Ajuste fino de espaco/margem: no Personalizado muda o proprio formato; nos prontos fica guardado por formato.
+  function changeTweak(field: 'gap' | 'margin', value: number | null) {
+    const number = Math.min(10, Math.max(0, value ?? 0));
+    if (settings.format === 'custom') {
+      changeCustom(field, number);
+      return;
+    }
+    const format = settings.format;
+    setSettings(previous => {
+      const current = previous.tweaks[format] ?? { gap: layout.gap, margin: layout.margin };
+      return { ...previous, tweaks: { ...previous.tweaks, [format]: { ...current, [field]: number } } };
+    });
+  }
+
+  const fieldClass = 'mt-1 w-full bg-slate-50 border border-slate-200 rounded-lg p-2 outline-none text-sm';
 
   return (
     <div className="fixed inset-0 bg-slate-900/50 flex items-center justify-center z-50 p-4" role="presentation">
@@ -105,19 +142,54 @@ export default function LabelPrintModal({ request, storeConfigs, onClose }: Prop
         <div className="p-5 space-y-4 overflow-y-auto text-sm">
           <div>
             <span className="block text-xs font-bold text-slate-700 mb-1.5">Tamanho da etiqueta</span>
-            <div className="flex gap-2">
-              {(['60x40', '60x30'] as LabelSize[]).map(option => (
+            <div className="grid grid-cols-2 gap-2">
+              {(Object.keys(LABEL_FORMAT_NAMES) as LabelFormat[]).map(option => (
                 <button
                   key={option}
                   type="button"
-                  onClick={() => setSize(option)}
-                  className={`flex-1 py-2 rounded-lg border text-sm font-bold ${size === option ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'}`}
+                  onClick={() => chooseFormat(option)}
+                  className={`py-2 px-2 rounded-lg border text-xs font-bold ${settings.format === option ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'}`}
                 >
-                  {option.replace('x', ' × ')} mm
+                  {LABEL_FORMAT_NAMES[option]}
                 </button>
               ))}
             </div>
-            <p className="text-[11px] text-slate-400 mt-1.5">Na janela de impressão, escolha a impressora de etiquetas. O tamanho do papel no driver deve ser o mesmo.</p>
+
+            {settings.format === 'custom' && (
+              <div className="grid grid-cols-3 gap-2 mt-3">
+                <label className="text-[11px] font-bold text-slate-600">Largura (mm)
+                  <ValueInput value={settings.custom.width || null} onValueChange={value => changeCustom('width', value)} decimals={1} className={fieldClass} />
+                </label>
+                <label className="text-[11px] font-bold text-slate-600">Altura (mm)
+                  <ValueInput value={settings.custom.height || null} onValueChange={value => changeCustom('height', value)} decimals={1} className={fieldClass} />
+                </label>
+                <label className="text-[11px] font-bold text-slate-600">Por linha
+                  <ValueInput value={settings.custom.columns || null} onValueChange={value => changeCustom('columns', value)} decimals={0} className={fieldClass} />
+                </label>
+              </div>
+            )}
+
+            {(layout.columns > 1 || settings.format === 'custom') && (
+              <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-2">
+                <p className="text-[11px] font-bold text-slate-700">Ajuste fino do rolo (fica guardado neste computador)</p>
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="text-[11px] font-bold text-slate-600">Espaço entre etiquetas (mm)
+                    <ValueInput value={layout.gap || null} onValueChange={value => changeTweak('gap', value)} decimals={1} placeholder="0" className={`${fieldClass} bg-white`} />
+                  </label>
+                  <label className="text-[11px] font-bold text-slate-600">Margem esquerda (mm)
+                    <ValueInput value={layout.margin || null} onValueChange={value => changeTweak('margin', value)} decimals={1} placeholder="0" className={`${fieldClass} bg-white`} />
+                  </label>
+                </div>
+                <p className="text-[11px] text-slate-500">
+                  Papel no driver da impressora: <strong>{pageWidthOf(layout).toFixed(1).replace('.', ',')} × {layout.height.toFixed(1).replace('.', ',')} mm</strong>.
+                  {' '}Etiqueta torta ou cortada? Imprima o teste e ajuste o espaço (3ª etiqueta para a direita = diminua) e a margem.
+                </p>
+                <button type="button" onClick={printAlignmentTest} className="text-xs font-bold text-blue-700 hover:underline">
+                  Imprimir teste de alinhamento (1 linha com o contorno)
+                </button>
+              </div>
+            )}
+            <p className="text-[11px] text-slate-400 mt-1.5">Na janela de impressão, escolha a impressora de etiquetas, margens "Nenhuma". O tamanho do papel no driver deve ser o mesmo.</p>
           </div>
 
           {!product.isSerialized && (
