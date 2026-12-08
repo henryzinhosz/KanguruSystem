@@ -49,7 +49,7 @@
     <div><b>3</b> PDV: instalar, ativar e testar o caixa da loja</div>
     <div><b>4</b> Focus NFe: ligar a nota fiscal do CNPJ do franqueado</div>
   </div>
-  <p class="small" style="margin-top:22px">Versão de 02/12/2026. Os nomes dos botões são os que aparecem hoje nas telas. Depois da troca de nome para Orbit, "Kanguru" passa a aparecer como "Orbit".</p>
+  <p class="small" style="margin-top:22px">Versão de 07/12/2026. Os nomes dos botões são os que aparecem hoje nas telas. Depois da troca de nome para Orbit, "Kanguru" passa a aparecer como "Orbit".</p>
 </section>
 
 <!-- ======================= ANTES ======================= -->
@@ -66,6 +66,7 @@
     <tr><td>Regime tributário e dados fiscais dos produtos (NCM, origem, CSOSN, ICMS, total de tributos)</td><td>Conferidos pelo contador do franqueado. Cadastro dos produtos no ERP.</td></tr>
     <tr><td>Lista de vendedores (nome e código de 2 dígitos)</td><td>Toda venda no PDV pede o código do vendedor.</td></tr>
     <tr><td>Computador do caixa com Windows 10/11 64 bits, internet e impressora térmica 80 mm instalada</td><td>PDV. Leitor de código de barras USB é opcional (funciona como teclado).</td></tr>
+    <tr><td>Modelo da <b>impressora de etiquetas</b> e o <b>tamanho do rolo</b> (largura × altura e quantas por linha)</td><td>Etiquetas de preço pelo ERP (Parte 3.5). O tamanho costuma vir escrito na caixa do rolo.</td></tr>
   </table>
   <div class="box"><b class="t">Focus NFe: a Kanguru contrata.</b>
     O CNPJ do franqueado entra na <b>sua</b> conta da Focus e o custo vai embutido na mensalidade dele (ver Parte 4). O franqueado só entrega o certificado A1 e o CSC.</div>
@@ -203,13 +204,42 @@
     <li>Na tela <b>Desbloquear terminal</b>, digite a senha Gerente.</li>
   </ol>
 
-  <h3>3.4 Configurar a impressora</h3>
+  <h3>3.4 Impressora de cupom (térmica 80 mm)</h3>
   <ol>
-    <li>No menu, abra <span class="path">Configurações › Impressora</span> (pede a senha Gerente).</li>
-    <li>Escolha a impressora térmica, clique em <b>Imprimir teste</b> e salve. Com isso o cupom sai direto, em duas vias, e a gaveta abre sozinha nas vendas em dinheiro.</li>
+    <li>Instale a impressora no Windows com o <b>driver do fabricante</b> (ex.: Epson TM-T20) e confira se ela aparece em <span class="path">Configurações do Windows › Impressoras</span>. Papel: bobina de 80 mm.</li>
+    <li>A <b>gaveta de dinheiro</b> fica ligada na impressora (cabo de telefone/RJ11), não no computador.</li>
+    <li>No PDV, abra <span class="path">Menu › Configurações › Impressora</span> (pede a senha Gerente).</li>
+    <li>Escolha a impressora térmica pelo nome, clique em <b>Imprimir teste</b> e salve. Com isso o cupom e a NFC-e saem direto, em duas vias, e a gaveta abre sozinha nas vendas em dinheiro. Teste também o botão <b>Abrir gaveta</b> do menu.</li>
+    <li>Relatórios do caixa, voucher de reserva, comprovante da OS e termo da Troca Gamer abrem a <b>janela de impressão do Windows</b>: escolha a térmica (relatórios) ou uma impressora A4 da loja. Sem impressora A4, use <b>Salvar como PDF</b>.</li>
   </ol>
 
-  <h3>3.5 Teste com o franqueado</h3>
+  <h3>3.5 Impressora de etiquetas</h3>
+  <p>As etiquetas saem pelo <b>ERP</b> (no navegador Chrome), no computador onde a impressora de etiquetas está ligada, normalmente o mesmo do caixa. Cada loja pode ter um modelo e um rolo diferente, por isso o tamanho é escolhido em cada computador.</p>
+  <ol>
+    <li>Instale a impressora no Windows com o driver do fabricante.</li>
+    <li>Meça o rolo: <b>largura × altura de uma etiqueta</b> e quantas etiquetas vêm <b>lado a lado</b> (1, 2 ou 3 por linha). Costuma estar escrito na caixa (ex.: "33 x 21 mm 3 colunas").</li>
+    <li><b>Configure o papel no driver</b> (<span class="path">Impressoras › nome da impressora › Preferências de impressão</span>): largura = a linha inteira do rolo, altura = a da etiqueta, orientação Retrato. Veja os modelos já testados na tabela abaixo.</li>
+    <li>No ERP, abra qualquer produto em <span class="path">Catálogo &amp; Estoque</span> e clique no botão de etiqueta. Em <b>Tamanho da etiqueta</b>, escolha o formato do rolo (60 × 40, 60 × 30, 33 × 21 com 3 por linha ou <b>Personalizado</b>). A janela mostra o <b>tamanho de papel</b> que deve estar no driver.</li>
+    <li>Rolo com várias por linha: clique em <b>Imprimir teste de alinhamento</b> (sai uma linha com o contorno de cada etiqueta). Se a 3ª etiqueta escorregar para a direita, <b>diminua</b> o "Espaço entre etiquetas"; se tudo estiver deslocado para um lado, ajuste a "Margem esquerda". O ajuste fica guardado naquele computador.</li>
+    <li>Na janela de impressão do Chrome, em <b>Mais definições</b>: impressora de etiquetas, <b>Tamanho do papel</b> igual ao do driver, <b>Margens: Nenhuma</b>, <b>Escala: Padrão (100%)</b> e <b>desmarque "Cabeçalhos e rodapés"</b>. O Chrome lembra essas escolhas.</li>
+    <li>Imprima uma etiqueta de verdade e <b>bipe no PDV</b> para conferir que o leitor lê o código (e o serial, se o produto tiver).</li>
+  </ol>
+  <table>
+    <tr><th style="width:27%">Modelo (nome no Windows)</th><th style="width:22%">Rolo</th><th>Driver e ERP</th></tr>
+    <tr><td>App Tech 320B<br><span class="small">(aparece como "4BARCODE 3B-320B")</span></td><td>60 × 40 mm, 1 por linha</td><td>Preferências › Configuração de página: papel <b>"通用标签 (Generalized label) 60 x 40 mm"</b>, Retrato. Aba Papel de etiquetas: <b>com intervalos, 2 mm</b>, Separar. No ERP: <b>60 × 40 mm</b>.</td></tr>
+    <tr><td>Zebra GC420t<br><span class="small">(aparece como "ZDesigner GC420t")</span></td><td>33 × 21 mm, 3 por linha</td><td>Preferências: papel <b>104 × 21 mm</b> (largura × altura), Retrato. Aba Ferramentas: <b>calibrar o papel</b> depois de trocar o rolo. No ERP: <b>33 × 21 mm (3 por linha)</b> e teste de alinhamento.</td></tr>
+    <tr><td>Outro modelo</td><td>Qualquer</td><td>No ERP: <b>Personalizado</b> (largura, altura e quantas por linha). Papel no driver = o tamanho que a janela do ERP mostrar.</td></tr>
+  </table>
+  <table>
+    <tr><th style="width:42%">Problema na etiqueta</th><th>O que fazer</th></tr>
+    <tr><td>Sai uma sim, uma não, cortada, ou com endereço do site e "1/6" impressos</td><td>Papel errado no driver e/ou "Cabeçalhos e rodapés" ligado no Chrome. Acerte o tamanho no driver e desmarque cabeçalhos e rodapés.</td></tr>
+    <tr><td>Etiqueta sai atravessada, pegando duas etiquetas</td><td>Formato errado no ERP: o rolo tem várias por linha. Escolha o formato certo (ex.: 33 × 21 com 3 por linha) ou Personalizado.</td></tr>
+    <tr><td>A 3ª etiqueta da linha sai deslocada</td><td>Imprima o teste de alinhamento e ajuste o espaço entre etiquetas e a margem.</td></tr>
+    <tr><td>Começa no meio da etiqueta ou pula etiquetas</td><td>Calibre o papel pelo driver (aba Ferramentas) ou pelo botão da impressora, conforme o manual do modelo.</td></tr>
+    <tr><td>Leitor não lê o código de barras</td><td>Impressão fraca: aumente o escurecimento (darkness) no driver. Em etiqueta pequena, serial com muitas letras sai com barras finas: aproxime o leitor ou use rolo maior para esses produtos.</td></tr>
+  </table>
+
+  <h3>3.6 Teste com o franqueado</h3>
   <ol>
     <li><span class="path">Operacional › Abrir caixa</span>: responsável e fundo de troco. Sai o relatório de abertura.</li>
     <li><b>Nova venda (F1)</b>: bipe ou busque um produto, digite o código do vendedor e finalize em <b>Não Fiscal</b> (ou <b>Nota fiscal</b>, se a Parte 4 já estiver pronta).</li>
@@ -218,14 +248,14 @@
     <li>Confira no ERP (<span class="path">Resultados</span>) se a venda apareceu.</li>
   </ol>
 
-  <h3>3.6 Mostre ao franqueado</h3>
+  <h3>3.7 Mostre ao franqueado</h3>
   <ul>
     <li>Reservas, Ordem de serviço, Troca Gamer / Troca Phone, Orçamento de PC, Peças avulsas, Cupons e notas (reimprimir, trocar/devolver), Garantia.</li>
     <li>Se a internet cair, o PDV continua vendendo (faixa <b>MODO OFFLINE</b>) e as vendas sobem sozinhas quando a internet volta. O fechamento só libera com tudo enviado.</li>
     <li>O PDV se atualiza sozinho. Quando aparecer o aviso, clicar em <b>Atualizar agora</b> fora do horário de movimento.</li>
   </ul>
 
-  <h3>3.7 Trocou de computador?</h3>
+  <h3>3.8 Trocou de computador?</h3>
   <p>No UCP › <span class="path">Terminais PDV</span>, use <b>Reativar</b> no terminal: o código de 12 caracteres (vale 15 minutos) leva o novo computador para o mesmo terminal, com o caixa e o histórico. O computador antigo perde o acesso. Para tirar um terminal de uso, use <b>Excluir</b>.</p>
 </section>
 
@@ -302,7 +332,8 @@
   <h3>PDV</h3>
   <ul class="check">
     <li>Código de ativação gerado e terminal ativado</li>
-    <li>Impressora configurada e teste impresso</li>
+    <li>Impressora de cupom configurada, teste impresso e gaveta abrindo</li>
+    <li>Impressora de etiquetas com o papel certo no driver, formato escolhido no ERP e etiqueta bipada no PDV</li>
     <li>Abertura, venda de teste, sangria e fechamento feitos</li>
     <li>Venda de teste conferida no ERP</li>
   </ul>
