@@ -1,4 +1,5 @@
 import { supabase } from './client';
+import { fetchAllRows } from './fetchAll';
 
 // Estado do produto (migration 20261216): so os que NAO sao novos (Seminovo / Recondicionado).
 // Fica em memoria e numa copia local para funcionar sem internet e na hora de imprimir o cupom.
@@ -23,9 +24,9 @@ try {
 }
 
 export async function loadProductConditions(): Promise<void> {
-  const { data, error } = await supabase.rpc('get_pos_product_conditions');
-  if (error) return;
-  const rows = ((data ?? []) as Record<string, unknown>[])
+  const data = await fetchAllRows((from, to) => supabase.rpc('get_pos_product_conditions').order('product_id').range(from, to)).catch(() => null);
+  if (!data) return;
+  const rows = data
     .map((row) => ({
       productId: String(row.product_id),
       sku: String(row.sku ?? ''),

@@ -412,6 +412,9 @@ export function App() {
   const [movementType, setMovementType] = useState<MovementType>('SANGRIA');
   const [movementAmount, setMovementAmount] = useState('');
   const [movementReason, setMovementReason] = useState('');
+  // Numero unico da sangria/suprimento na tela: se a resposta do servidor se perder e a pessoa
+  // confirmar de novo, vai o mesmo numero e o banco nao grava duas vezes. Mudou algo = numero novo.
+  const movementAttemptRef = useRef<{ key: string; id: string } | null>(null);
   const [closure, setClosure] = useState<CashClosureSummary | null>(null);
   const [closingReport, setClosingReport] = useState<CashSessionReport | null>(null);
   const [counts, setCounts] = useState<CashCounts>(emptyCounts);
@@ -706,16 +709,24 @@ export function App() {
         return;
       }
       setManagerPassword('');
+      const attemptKey = [movementType, valueAsNumber(movementAmount), movementReason.trim(), operator].join('|');
+      if (movementAttemptRef.current?.key !== attemptKey) {
+        movementAttemptRef.current = { key: attemptKey, id: crypto.randomUUID() };
+      }
+      const movementId = movementAttemptRef.current.id;
+      let alreadyRecorded = false;
       if (isOffline()) {
-        await enqueueOfflineMovement({ type: movementType, amount: valueAsNumber(movementAmount), reason: movementReason, operatorName: operator });
+        await enqueueOfflineMovement(movementId, { type: movementType, amount: valueAsNumber(movementAmount), reason: movementReason, operatorName: operator });
       } else {
-        await recordCashMovement(
+        alreadyRecorded = !(await recordCashMovement(
+          movementId,
           movementType,
           valueAsNumber(movementAmount),
           movementReason,
           operator
-        );
+        ));
       }
+      movementAttemptRef.current = null;
       void printCashReport({
         subtitle: movementType === 'SANGRIA' ? 'Sangria' : 'Suprimento',
         date: new Date(),
@@ -727,7 +738,10 @@ export function App() {
       setMovementAmount('');
       setMovementReason('');
       setScreen('menu');
-      setMessage(`${movementType === 'SANGRIA' ? 'Sangria' : 'Suprimento'} registrado com sucesso.`);
+      const movementName = movementType === 'SANGRIA' ? 'Sangria' : 'Suprimento';
+      setMessage(alreadyRecorded
+        ? `${movementName}: a tentativa anterior já tinha sido gravada. Nada foi lançado em dobro.`
+        : `${movementName} registrado com sucesso.`);
     } catch (error) {
       setMessage(errorMessage(error));
     } finally {
@@ -1344,6 +1358,7 @@ export function App() {
       case 'sangria':
       case 'suprimento':
         setMovementType(action === 'sangria' ? 'SANGRIA' : 'SUPRIMENTO');
+        movementAttemptRef.current = null;
         setScreen('cash-movement');
         break;
       case 'partial': void printPartialReport(); break;

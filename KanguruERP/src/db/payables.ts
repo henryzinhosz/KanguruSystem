@@ -1,4 +1,5 @@
 import { supabase } from './supabaseClient';
+import { fetchAllRows } from './fetchAll';
 import type { PayableBill, PayableMethod, PayableRecurrence } from '../types';
 
 // Contas a pagar (migration 20261130). Leitura pela RLS (lojas do usuario); escrita so pelas
@@ -96,14 +97,14 @@ export async function listPayableBills(): Promise<PayableBill[]> {
   const since = new Date();
   since.setMonth(since.getMonth() - 18);
   const sinceKey = since.toISOString().slice(0, 10);
-  const { data, error } = await supabase
+  const data = await fetchAllRows((from, to) => supabase
     .from('payable_bills')
     .select('*')
     .or(`status.eq.PENDENTE,due_date.gte.${sinceKey}`)
     .order('due_date', { ascending: true })
-    .limit(5000);
-  if (error) throw error;
-  return (data || []).map(mapBill);
+    .order('id')
+    .range(from, to));
+  return data.map(mapBill);
 }
 
 export async function listPayableRecurrences(): Promise<PayableRecurrence[]> {

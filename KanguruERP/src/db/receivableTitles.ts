@@ -1,4 +1,5 @@
 import { supabase } from './supabaseClient';
+import { fetchAllByIds, fetchAllRows } from './fetchAll';
 
 // Contas a receber (migration 20261208). Leitura pela RLS (lojas do usuario); escrita so pelas
 // funcoes do banco. Tipos: MERCADORIA (sai do estoque; DRE = valor - custo), ACERTO (so caixa),
@@ -83,23 +84,21 @@ export async function listReceivables(): Promise<ReceivableTitle[]> {
   const since = new Date();
   since.setMonth(since.getMonth() - 18);
   const sinceKey = since.toISOString().slice(0, 10);
-  const { data: titles, error } = await supabase
+  const titles = await fetchAllRows((from, to) => supabase
     .from('receivable_titles')
     .select('*')
     .or(`status.eq.ATIVO,issue_date.gte.${sinceKey}`)
     .order('issue_date', { ascending: false })
-    .limit(2000);
-  if (error) throw error;
-  const ids = (titles || []).map(row => row.id as string);
+    .order('id')
+    .range(from, to));
+  const ids = titles.map(row => row.id as string);
   if (ids.length === 0) return [];
-  const [{ data: installments, error: instError }, { data: payments, error: payError }] = await Promise.all([
-    supabase.from('receivable_installments').select('*').in('title_id', ids).order('number', { ascending: true }),
-    supabase.from('receivable_payments').select('*').in('title_id', ids).order('paid_at', { ascending: true }),
+  const [installments, payments] = await Promise.all([
+    fetchAllByIds(ids, (group, from, to) => supabase.from('receivable_installments').select('*').in('title_id', group).order('number', { ascending: true }).order('id').range(from, to)),
+    fetchAllByIds(ids, (group, from, to) => supabase.from('receivable_payments').select('*').in('title_id', group).order('paid_at', { ascending: true }).order('id').range(from, to)),
   ]);
-  if (instError) throw instError;
-  if (payError) throw payError;
   const paymentsByInstallment = new Map<string, ReceivablePayment[]>();
-  (payments || []).forEach(row => {
+  payments.forEach(row => {
     const list = paymentsByInstallment.get(row.installment_id) ?? [];
     list.push({
       id: row.id, installmentId: row.installment_id, amount: num(row.amount), revenueAmount: num(row.revenue_amount),
@@ -108,7 +107,7 @@ export async function listReceivables(): Promise<ReceivableTitle[]> {
     paymentsByInstallment.set(row.installment_id, list);
   });
   const installmentsByTitle = new Map<string, ReceivableInstallment[]>();
-  (installments || []).forEach(row => {
+  installments.forEach(row => {
     const list = installmentsByTitle.get(row.title_id) ?? [];
     list.push({
       id: row.id, number: Number(row.number), dueDate: row.due_date, amount: num(row.amount),
@@ -116,7 +115,7 @@ export async function listReceivables(): Promise<ReceivableTitle[]> {
     });
     installmentsByTitle.set(row.title_id, list);
   });
-  return (titles || []).map(row => ({
+  return titles.map(row => ({
     id: row.id,
     unitId: row.unit_id,
     number: Number(row.title_number),
@@ -154,16 +153,15 @@ export interface OpenInstallment {
 }
 
 export async function listOpenReceivableInstallments(untilKey?: string): Promise<OpenInstallment[]> {
-  let query = supabase
-    .from('receivable_installments')
-    .select('unit_id, due_date, amount, received_amount, status, receivable_titles(debtor_name, status)')
-    .in('status', ['ABERTO', 'PARCIAL'])
-    .order('due_date', { ascending: true })
-    .limit(1000);
-  if (untilKey) query = query.lte('due_date', untilKey);
-  const { data, error } = await query;
-  if (error) throw error;
-  return (data || [])
+  const data = await fetchAllRows((from, to) => {
+    let query = supabase
+      .from('receivable_installments')
+      .select('id, unit_id, due_date, amount, received_amount, status, receivable_titles(debtor_name, status)')
+      .in('status', ['ABERTO', 'PARCIAL']);
+    if (untilKey) query = query.lte('due_date', untilKey);
+    return query.order('due_date', { ascending: true }).order('id').range(from, to);
+  });
+  return data
     .filter(row => (row as any).receivable_titles?.status !== 'CANCELADO')
     .map(row => ({
       unitId: row.unit_id,
@@ -181,13 +179,13 @@ export interface OtherIncomeEntry {
 }
 
 export async function listOtherIncome(): Promise<OtherIncomeEntry[]> {
-  const { data, error } = await supabase
+  const data = await fetchAllRows((from, to) => supabase
     .from('receivable_payments')
-    .select('unit_id, paid_at, revenue_amount')
+    .select('id, unit_id, paid_at, revenue_amount')
     .neq('revenue_amount', 0)
-    .limit(10000);
-  if (error) throw error;
-  return (data || []).map(row => ({ unitId: row.unit_id, date: row.paid_at, amount: num(row.revenue_amount) }));
+    .order('id')
+    .range(from, to));
+  return data.map(row => ({ unitId: row.unit_id, date: row.paid_at, amount: num(row.revenue_amount) }));
 }
 
 export interface ReceivableInput {

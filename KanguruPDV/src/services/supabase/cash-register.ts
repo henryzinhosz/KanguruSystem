@@ -49,14 +49,18 @@ export async function openCashSession(cashNumber: string, openedByName: string, 
   return mapSession(data[0]);
 }
 
-export async function recordCashMovement(type: 'SANGRIA' | 'SUPRIMENTO', amount: number, reason: string, operatorName: string): Promise<void> {
-  const { error } = await supabase.rpc('record_pos_cash_movement', {
+// movementId: numero unico do lancamento. Reenviar o mesmo numero nao grava de novo
+// (migration 20261219); devolve false quando ele ja estava registrado.
+export async function recordCashMovement(movementId: string, type: 'SANGRIA' | 'SUPRIMENTO', amount: number, reason: string, operatorName: string): Promise<boolean> {
+  const { data, error } = await supabase.rpc('record_pos_cash_movement_once', {
+    p_id: movementId,
     p_type: type,
     p_amount: amount,
     p_reason: reason,
     p_operator_name: operatorName,
   });
   if (error) throw error;
+  return data !== 'DUPLICATE';
 }
 
 export async function getCashClosureSummary(): Promise<CashClosureSummary> {

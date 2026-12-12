@@ -1,4 +1,5 @@
 import { supabase } from './client';
+import { fetchAllRows } from './fetchAll';
 
 // Garantia de cada produto em dias ou meses (migration 20261121). Fica em memoria e numa
 // copia local (localStorage) para funcionar sem internet e na hora de imprimir o cupom.
@@ -26,9 +27,9 @@ try {
 }
 
 export async function loadProductWarranties(): Promise<void> {
-  const { data, error } = await supabase.rpc('get_pos_product_warranties');
-  if (error) return;
-  const rows = ((data ?? []) as Record<string, unknown>[]).map((row) => ({
+  const data = await fetchAllRows((from, to) => supabase.rpc('get_pos_product_warranties').order('product_id').range(from, to)).catch(() => null);
+  if (!data) return;
+  const rows = data.map((row) => ({
     productId: String(row.product_id),
     sku: String(row.sku ?? ''),
     days: row.warranty_days == null ? null : Number(row.warranty_days),
