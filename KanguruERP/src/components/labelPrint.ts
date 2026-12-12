@@ -1,10 +1,42 @@
 // Etiquetas de produto (2.7b Parte 3): impressas pela janela de impressao do navegador,
-// usando o driver da impressora de etiquetas instalada no Windows (ex.: App Tech 320B).
-// Tamanhos: 60x40 mm e 60x30 mm. Codigo de barras Code 128 (aceita letras, numeros e hifen).
+// usando o driver da impressora de etiquetas instalada no Windows (ex.: App Tech 320B, Zebra GC420t).
+// Formatos: 60x40 e 60x30 (uma etiqueta por linha), 33x21 com 3 por linha (rolo de Novo Hamburgo)
+// e Personalizado (largura, altura, etiquetas por linha, espaco entre elas, margem).
+// Rolo com varias por linha: cada "pagina" impressa e uma linha inteira do rolo.
+// Codigo de barras Code 128 (aceita letras, numeros e hifen).
 // Produto com serial: uma etiqueta por unidade, com DOIS codigos de barras (codigo do produto
 // e serial), para o vendedor bipar qualquer um dos dois.
 
-export type LabelSize = '60x40' | '60x30';
+export type LabelFormat = '60x40' | '60x30' | '33x21x3' | 'custom';
+
+export interface LabelLayout {
+  width: number;    // mm, uma etiqueta
+  height: number;   // mm
+  columns: number;  // etiquetas por linha do rolo
+  gap: number;      // mm entre duas etiquetas vizinhas
+  margin: number;   // mm antes da primeira etiqueta
+}
+
+export interface LabelSettings {
+  format: LabelFormat;
+  custom: LabelLayout;
+  // Ajuste fino (espaco e margem) dos formatos com varias por linha, por formato.
+  tweaks: Partial<Record<LabelFormat, { gap: number; margin: number }>>;
+}
+
+export const LABEL_PRESETS: Record<Exclude<LabelFormat, 'custom'>, LabelLayout> = {
+  '60x40': { width: 60, height: 40, columns: 1, gap: 0, margin: 0 },
+  '60x30': { width: 60, height: 30, columns: 1, gap: 0, margin: 0 },
+  // 3 x 33 + 2 x 2,5 = 104 mm: largura maxima de impressao da GC420t (203 dpi).
+  '33x21x3': { width: 33, height: 21, columns: 3, gap: 2.5, margin: 0 },
+};
+
+export const LABEL_FORMAT_NAMES: Record<LabelFormat, string> = {
+  '60x40': '60 × 40 mm',
+  '60x30': '60 × 30 mm',
+  '33x21x3': '33 × 21 mm (3 por linha)',
+  custom: 'Personalizado',
+};
 
 export interface LabelData {
   name: string;
@@ -29,35 +61,58 @@ const PATTERNS = [
 ];
 const START_B = 104;
 const START_C = 105;
-const CODE_B = 100;
+const CODE_B = 100; // dentro do conjunto C: passa para o B
+const CODE_C = 99;  // dentro do conjunto B: passa para o C
 const STOP = 106;
 
-// Valores do Code 128: so numeros (4+ digitos) usa o conjunto C (mais compacto);
-// o resto usa o conjunto B.
+// Valores do Code 128. Trechos de numeros usam o conjunto C (2 digitos por simbolo, bem mais
+// curto); letras usam o B. Codigo mais curto = barras mais grossas = leitura mais facil
+// nas etiquetas pequenas.
 function code128Values(text: string): number[] {
   const clean = Array.from(text).filter(char => char.charCodeAt(0) >= 32 && char.charCodeAt(0) <= 126).join('');
+  const isDigit = (char: string) => char >= '0' && char <= '9';
+  const digitRun = (from: number) => {
+    let end = from;
+    while (end < clean.length && isDigit(clean[end])) end += 1;
+    return end - from;
+  };
   const values: number[] = [];
-  if (/^[0-9]{4,}$/.test(clean)) {
-    const evenPart = clean.length % 2 === 0 ? clean : clean.slice(0, -1);
-    values.push(START_C);
-    for (let index = 0; index < evenPart.length; index += 2) values.push(Number(evenPart.slice(index, index + 2)));
-    if (evenPart.length !== clean.length) {
-      values.push(CODE_B);
-      values.push(clean.charCodeAt(clean.length - 1) - 32);
+  let set: 'B' | 'C' = digitRun(0) >= 4 ? 'C' : 'B';
+  values.push(set === 'C' ? START_C : START_B);
+  let index = 0;
+  while (index < clean.length) {
+    if (set === 'C') {
+      if (digitRun(index) >= 2) {
+        values.push(Number(clean.slice(index, index + 2)));
+        index += 2;
+      } else {
+        values.push(CODE_B);
+        set = 'B';
+      }
+      continue;
     }
-  } else {
-    values.push(START_B);
-    for (const char of clean) values.push(char.charCodeAt(0) - 32);
+    const run = digitRun(index);
+    const reachesEnd = index + run === clean.length;
+    if (run >= 6 || (reachesEnd && run >= 4)) {
+      if (run % 2 === 1) {
+        values.push(clean.charCodeAt(index) - 32);
+        index += 1;
+      }
+      values.push(CODE_C);
+      set = 'C';
+      continue;
+    }
+    values.push(clean.charCodeAt(index) - 32);
+    index += 1;
   }
-  const checksum = values.reduce((sum, value, index) => sum + value * (index === 0 ? 1 : index), 0) % 103;
+  const checksum = values.reduce((sum, value, position) => sum + value * (position === 0 ? 1 : position), 0) % 103;
   values.push(checksum, STOP);
   return values;
 }
 
 // SVG do codigo de barras. Largura total em mm; a altura vem do CSS.
-export function code128Svg(text: string, maxWidthMm: number): string {
+export function code128Svg(text: string, maxWidthMm: number, quiet = 8): string {
   const widths = code128Values(text).map(value => PATTERNS[value]).join('');
-  const quiet = 8;
   let x = quiet;
   const bars: string[] = [];
   Array.from(widths).forEach((digit, index) => {
@@ -76,38 +131,61 @@ const escapeHtml = (value: string) =>
 
 const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
-function labelHtml(label: LabelData, size: LabelSize): string {
-  const e = escapeHtml;
-  const usable = 56;
-  const name = `<div class="name">${e(label.name)}</div>`;
-  const price = `<div class="price">${money.format(label.price)}</div>`;
-  const codeBlock = `<div class="code">${code128Svg(label.code, usable)}<div class="caption">Cód: ${e(label.code)}</div></div>`;
-  const serialBlock = label.serial
-    ? `<div class="code">${code128Svg(label.serial, usable)}<div class="caption">Serial: ${e(label.serial)}</div></div>`
-    : '';
-  return `<section class="label ${size === '60x30' ? 'small' : ''} ${label.serial ? 'with-serial' : ''}">${name}${price}${codeBlock}${serialBlock}</section>`;
+// Tamanho do texto pela etiqueta: grande (60x40), media (60x30) ou mini (33x21 e parecidas).
+type Tier = 'large' | 'medium' | 'mini';
+function tierOf(layout: LabelLayout): Tier {
+  if (layout.width < 45 || layout.height < 26) return 'mini';
+  return layout.height < 35 ? 'medium' : 'large';
 }
 
-export function buildLabelsHtml(labels: LabelData[], size: LabelSize): string {
-  const height = size === '60x30' ? 30 : 40;
+function labelHtml(label: LabelData, layout: LabelLayout, tier: Tier): string {
+  const e = escapeHtml;
+  const padX = tier === 'mini' ? 0.8 : 2;
+  const usable = Math.max(10, layout.width - padX * 2);
+  const quiet = tier === 'mini' ? 5 : 8;
+  const name = `<div class="name">${e(label.name)}</div>`;
+  const price = `<div class="price">${money.format(label.price)}</div>`;
+  const codeBlock = `<div class="code">${code128Svg(label.code, usable, quiet)}<div class="caption">Cód: ${e(label.code)}</div></div>`;
+  const serialBlock = label.serial
+    ? `<div class="code">${code128Svg(label.serial, usable, quiet)}<div class="caption">${tier === 'mini' ? 'S/N' : 'Serial'}: ${e(label.serial)}</div></div>`
+    : '';
+  const classes = ['label', tier === 'medium' ? 'small' : '', tier === 'mini' ? 'mini' : '', label.serial ? 'with-serial' : ''].filter(Boolean).join(' ');
+  return `<section class="${classes}">${name}${price}${codeBlock}${serialBlock}</section>`;
+}
+
+export function pageWidthOf(layout: LabelLayout): number {
+  const columns = Math.max(1, layout.columns);
+  return layout.margin * 2 + layout.width * columns + layout.gap * (columns - 1);
+}
+
+const mm = (value: number) => `${Number(value.toFixed(2))}mm`;
+
+export function buildLabelsHtml(labels: LabelData[], layout: LabelLayout, options: { outline?: boolean } = {}): string {
+  const tier = tierOf(layout);
+  const columns = Math.max(1, Math.floor(layout.columns));
+  const rows: LabelData[][] = [];
+  for (let index = 0; index < labels.length; index += columns) rows.push(labels.slice(index, index + columns));
+  const pageWidth = pageWidthOf({ ...layout, columns });
   return `<!doctype html>
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
 <title>Etiquetas</title>
 <style>
-  @page { size: 60mm ${height}mm; margin: 0; }
+  @page { size: ${mm(pageWidth)} ${mm(layout.height)}; margin: 0; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body { font-family: Arial, Helvetica, sans-serif; color: #000; }
-  .label { width: 60mm; height: ${height}mm; padding: 1.5mm 2mm; overflow: hidden; display: flex; flex-direction: column; align-items: center; page-break-after: always; break-after: page; }
-  .label:last-child { page-break-after: auto; break-after: auto; }
+  .row { width: ${mm(pageWidth)}; height: ${mm(layout.height)}; padding-left: ${mm(layout.margin)}; display: flex; gap: ${mm(layout.gap)}; overflow: hidden; page-break-after: always; break-after: page; }
+  .row:last-child { page-break-after: auto; break-after: auto; }
+  .label { flex: none; width: ${mm(layout.width)}; height: ${mm(layout.height)}; padding: 1.5mm 2mm; overflow: hidden; display: flex; flex-direction: column; align-items: center; }
+  ${options.outline ? '.label { outline: 0.2mm solid #000; outline-offset: -0.2mm; }' : ''}
   .name { width: 100%; font-size: 8.5pt; font-weight: bold; line-height: 1.15; text-align: center; max-height: 2.3em; overflow: hidden; }
   .price { font-size: 14pt; font-weight: bold; line-height: 1.1; margin: 0.4mm 0 0.6mm; }
-  .code { display: flex; flex-direction: column; align-items: center; }
+  .code { display: flex; flex-direction: column; align-items: center; max-width: 100%; }
   .bars { display: block; height: 11mm; fill: #000; }
   .with-serial .bars { height: 6.5mm; }
-  .caption { font-size: 7pt; font-weight: bold; line-height: 1.1; margin-top: 0.3mm; }
+  .caption { font-size: 7pt; font-weight: bold; line-height: 1.1; margin-top: 0.3mm; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .with-serial .code + .code { margin-top: 0.8mm; }
   .small { padding: 1mm 2mm; }
   .small .name { font-size: 7.5pt; max-height: 1.15em; white-space: nowrap; text-overflow: ellipsis; }
@@ -116,16 +194,25 @@ export function buildLabelsHtml(labels: LabelData[], size: LabelSize): string {
   .small.with-serial .bars { height: 5mm; }
   .small .caption { font-size: 6pt; }
   .small.with-serial .code + .code { margin-top: 0.4mm; }
+  .mini { padding: 0.7mm 0.8mm; justify-content: center; }
+  .mini .name { font-size: 6pt; line-height: 1.1; max-height: 1.1em; white-space: nowrap; text-overflow: ellipsis; }
+  .mini .price { font-size: 9.5pt; line-height: 1; margin: 0.2mm 0 0.4mm; }
+  .mini .bars { height: 7mm; }
+  .mini.with-serial .price { font-size: 8.5pt; margin: 0.1mm 0 0.2mm; }
+  .mini.with-serial .bars { height: 3.8mm; }
+  .mini .caption { font-size: 5pt; line-height: 1; margin-top: 0.2mm; }
+  .mini.with-serial .caption { font-size: 4.5pt; }
+  .mini.with-serial .code + .code { margin-top: 0.4mm; }
 </style>
 </head>
 <body>
-${labels.map(label => labelHtml(label, size)).join('\n')}
+${rows.map(row => `<div class="row">${row.map(label => labelHtml(label, layout, tier)).join('')}</div>`).join('\n')}
 </body>
 </html>`;
 }
 
 // Mesmo jeito dos outros impressos do ERP: iframe invisivel (nao e bloqueado como pop-up).
-export function printLabels(labels: LabelData[], size: LabelSize) {
+export function printLabels(labels: LabelData[], layout: LabelLayout, options: { outline?: boolean } = {}) {
   if (labels.length === 0) return;
   const frame = document.createElement('iframe');
   frame.setAttribute('aria-hidden', 'true');
@@ -138,7 +225,7 @@ export function printLabels(labels: LabelData[], size: LabelSize) {
     return;
   }
   doc.open();
-  doc.write(buildLabelsHtml(labels, size));
+  doc.write(buildLabelsHtml(labels, layout, options));
   doc.close();
   win.addEventListener('afterprint', () => setTimeout(() => frame.remove(), 500), { once: true });
   setTimeout(() => {
@@ -148,20 +235,60 @@ export function printLabels(labels: LabelData[], size: LabelSize) {
   }, 150);
 }
 
-const SIZE_KEY = 'kanguru.labelSize';
+// Escolha guardada no navegador de cada computador (cada loja tem o seu rolo).
+const SETTINGS_KEY = 'kanguru.labelSettings';
+const OLD_SIZE_KEY = 'kanguru.labelSize';
 
-export function loadLabelSize(): LabelSize {
+const clamp = (value: unknown, min: number, max: number, fallback: number) => {
+  const number = typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+  return Math.min(max, Math.max(min, number));
+};
+
+export function sanitizeLayout(layout: Partial<LabelLayout> | undefined, fallback: LabelLayout): LabelLayout {
+  return {
+    width: clamp(layout?.width, 15, 110, fallback.width),
+    height: clamp(layout?.height, 10, 100, fallback.height),
+    columns: Math.round(clamp(layout?.columns, 1, 5, fallback.columns)),
+    gap: clamp(layout?.gap, 0, 10, fallback.gap),
+    margin: clamp(layout?.margin, 0, 10, fallback.margin),
+  };
+}
+
+export function defaultLabelSettings(): LabelSettings {
+  return { format: '60x40', custom: { ...LABEL_PRESETS['33x21x3'] }, tweaks: {} };
+}
+
+export function loadLabelSettings(): LabelSettings {
+  const fallback = defaultLabelSettings();
   try {
-    return localStorage.getItem(SIZE_KEY) === '60x30' ? '60x30' : '60x40';
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (!raw) {
+      return { ...fallback, format: localStorage.getItem(OLD_SIZE_KEY) === '60x30' ? '60x30' : '60x40' };
+    }
+    const parsed = JSON.parse(raw) as Partial<LabelSettings>;
+    const format: LabelFormat = parsed.format && parsed.format in LABEL_FORMAT_NAMES ? parsed.format : '60x40';
+    const tweaks: LabelSettings['tweaks'] = {};
+    for (const [key, value] of Object.entries(parsed.tweaks ?? {})) {
+      if (!(key in LABEL_FORMAT_NAMES) || !value) continue;
+      tweaks[key as LabelFormat] = { gap: clamp(value.gap, 0, 10, 0), margin: clamp(value.margin, 0, 10, 0) };
+    }
+    return { format, custom: sanitizeLayout(parsed.custom, fallback.custom), tweaks };
   } catch {
-    return '60x40';
+    return fallback;
   }
 }
 
-export function saveLabelSize(size: LabelSize) {
+export function saveLabelSettings(settings: LabelSettings) {
   try {
-    localStorage.setItem(SIZE_KEY, size);
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
   } catch {
     // sem armazenamento: so nao lembra a escolha
   }
+}
+
+export function resolveLabelLayout(settings: LabelSettings): LabelLayout {
+  if (settings.format === 'custom') return sanitizeLayout(settings.custom, LABEL_PRESETS['33x21x3']);
+  const preset = LABEL_PRESETS[settings.format];
+  const tweak = settings.tweaks[settings.format];
+  return tweak && preset.columns > 1 ? { ...preset, gap: tweak.gap, margin: tweak.margin } : preset;
 }

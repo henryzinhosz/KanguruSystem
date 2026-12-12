@@ -37,3 +37,9 @@ KanguruPDV/release/
 /SistemaAntigo/
 
 Agencia/
+
+# Videos e arquivos de referencia do usuario (grandes; nunca versionar)
+/Arquivos/
+
+# CRM open source de referencia (DeskcommCRM, MIT; projeto de terceiros, fora do Git)
+/DeskcommCRM/
