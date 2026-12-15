@@ -304,10 +304,11 @@ export async function enqueueOfflineSale(payload: OfflineSalePayload) {
   await refreshCounts();
 }
 
-export async function enqueueOfflineMovement(payload: { type: 'SANGRIA' | 'SUPRIMENTO'; amount: number; reason: string; operatorName: string }) {
+// movementId: o mesmo da tentativa com internet, se houve uma (evita gravar duas vezes).
+export async function enqueueOfflineMovement(movementId: string, payload: { type: 'SANGRIA' | 'SUPRIMENTO'; amount: number; reason: string; operatorName: string }) {
   const store = await offlineStore();
   await store.enqueue({
-    id: crypto.randomUUID(), kind: 'MOVEMENT', payload: { ...payload, timestamp: new Date().toISOString() },
+    id: movementId, kind: 'MOVEMENT', payload: { ...payload, timestamp: new Date().toISOString() },
     createdAt: new Date().toISOString(), status: 'PENDENTE', attempts: 0, lastError: null,
   });
   await refreshCounts();
@@ -377,7 +378,7 @@ export async function syncOutbox(retryErrors = false): Promise<{ sent: number; f
           conflicts += Number((data as Record<string, unknown> | null)?.conflicts ?? 0);
         } else {
           const payload = entry.payload as { type: 'SANGRIA' | 'SUPRIMENTO'; amount: number; reason: string; operatorName: string; timestamp: string };
-          await recordCashMovement(payload.type, payload.amount, `${payload.reason} (registrado sem internet em ${new Date(payload.timestamp).toLocaleString('pt-BR')})`, payload.operatorName);
+          await recordCashMovement(entry.id, payload.type, payload.amount, `${payload.reason} (registrado sem internet em ${new Date(payload.timestamp).toLocaleString('pt-BR')})`, payload.operatorName);
         }
         await store.update(entry.id, { status: 'ENVIADO', attempts: entry.attempts + 1, lastError: null });
         sent += 1;

@@ -1,4 +1,5 @@
 import { supabase } from './supabaseClient';
+import { fetchAllRows, PAGE_SIZE } from './fetchAll';
 import {
   Product,
   TradeInStockLine,
@@ -1038,9 +1039,8 @@ export const supabaseService = {
 
   // === CLIENTES ===
   async getCustomers(): Promise<Customer[]> {
-    const { data, error } = await supabase.from('customers').select('*').order('name');
-    if (error) throw error;
-    return (data || []).map(c => ({
+    const data = await fetchAllRows((from, to) => supabase.from('customers').select('*').order('name').order('id').range(from, to));
+    return data.map(c => ({
       id: c.id,
       code: Number(c.code),
       cpf: c.cpf,
@@ -1093,13 +1093,14 @@ export const supabaseService = {
 
   // === PRODUCTS ===
   async getProducts(): Promise<Product[]> {
-    const { data, error } = await supabase
+    const data = await fetchAllRows((from, to) => supabase
       .from('products')
       .select('*')
-      .order('created_at', { ascending: false });
+      .order('created_at', { ascending: false })
+      .order('id')
+      .range(from, to));
 
-    if (error) throw error;
-    return (data || []).map(p => ({
+    return data.map(p => ({
       id: p.id,
       sku: p.sku,
       name: p.name,
@@ -1212,9 +1213,8 @@ export const supabaseService = {
   },
 
   async getServices(): Promise<Service[]> {
-    const { data, error } = await supabase.from('services').select('*').order('name');
-    if (error) throw error;
-    return (data || []).map(service => ({
+    const data = await fetchAllRows((from, to) => supabase.from('services').select('*').order('name').order('id').range(from, to));
+    return data.map(service => ({
       id: service.id,
       sku: service.sku,
       name: service.name,
@@ -1257,10 +1257,12 @@ export const supabaseService = {
 
   // === INVENTORY ===
   async getInventory(): Promise<StockInventory[]> {
-    const { data, error } = await supabase.from('inventory').select('*');
-    if (error) throw error;
+    const data = await fetchAllRows(
+      (from, to) => supabase.from('inventory').select('*').order('product_id').range(from, to),
+      row => row.product_id
+    );
 
-    return (data || []).map(i => ({
+    return data.map(i => ({
       productId: i.product_id,
       quantities: i.quantities
     }));
@@ -1337,9 +1339,11 @@ export const supabaseService = {
   },
 
   async getProductStoreCosts(): Promise<ProductStoreCost[]> {
-    const { data, error } = await supabase.rpc('list_product_store_costs');
-    if (error) throw error;
-    return (data || []).map((row: { product_id: string; unit_id: string; avg_cost: number | string; unit_count: number | null }) => ({
+    const data = await fetchAllRows(
+      (from, to) => supabase.rpc('list_product_store_costs').order('product_id').order('unit_id').range(from, to),
+      row => `${row.product_id}|${row.unit_id}`
+    );
+    return data.map((row: { product_id: string; unit_id: string; avg_cost: number | string; unit_count: number | null }) => ({
       productId: row.product_id,
       unitId: row.unit_id,
       avgCost: Number(row.avg_cost),
@@ -1380,13 +1384,14 @@ export const supabaseService = {
 
   // === MOVEMENTS ===
   async getMovements(): Promise<StockMovement[]> {
-    const { data, error } = await supabase
+    const data = await fetchAllRows((from, to) => supabase
       .from('movements')
       .select('*')
-      .order('timestamp', { ascending: false });
+      .order('timestamp', { ascending: false })
+      .order('id')
+      .range(from, to));
 
-    if (error) throw error;
-    return (data || []).map(m => ({
+    return data.map(m => ({
       id: m.id,
       productId: m.product_id,
       variationId: m.variation_id || undefined,
@@ -1426,24 +1431,28 @@ export const supabaseService = {
 
   // === SALES ===
   async getSales(): Promise<Sale[]> {
-    const { data, error } = await supabase
+    const data = await fetchAllRows((from, to) => supabase
       .from('sales')
       .select('*')
-      .order('timestamp', { ascending: false });
-
-    if (error) throw error;
+      .order('timestamp', { ascending: false })
+      .order('id')
+      .range(from, to));
 
     // Linhas de pagamento das vendas do PDV. Tolerante a falha para o ERP
     // continuar funcionando antes da migration 2.7 ser aplicada.
     const paymentsBySale = new Map<string, SalePaymentLine[]>();
-    const { data: paymentRows, error: paymentsError } = await supabase
+    const paymentRows = await fetchAllRows((from, to) => supabase
       .from('sale_payments')
       .select('*')
-      .order('created_at', { ascending: true });
-    if (paymentsError) {
-      console.warn('Nao foi possivel carregar sale_payments:', paymentsError.message);
-    } else {
-      (paymentRows || []).forEach(p => {
+      .order('created_at', { ascending: true })
+      .order('id')
+      .range(from, to))
+      .catch(paymentsError => {
+        console.warn('Nao foi possivel carregar sale_payments:', paymentsError?.message);
+        return null;
+      });
+    if (paymentRows) {
+      paymentRows.forEach(p => {
         const lines = paymentsBySale.get(p.sale_id) ?? [];
         lines.push({
           paymentMethod: p.payment_method,
@@ -1457,20 +1466,26 @@ export const supabaseService = {
 
     // Trocas/devolucoes (2.9). Tolerante a falha antes da migration 20261030.
     const returnsBySale = new Map<string, SaleReturnInfo[]>();
-    const { data: returnRows, error: returnsError } = await supabase
+    const returnRows = await fetchAllRows((from, to) => supabase
       .from('sale_returns')
       .select('id, sale_id, return_number, created_at, refund_method, total_amount, reason, fiscal_status, nfe_number, nfe_xml_url, nfe_danfe_url')
-      .order('created_at', { ascending: true });
-    if (!returnsError) {
+      .order('created_at', { ascending: true })
+      .order('id')
+      .range(from, to))
+      .catch(() => null);
+    if (returnRows) {
       const costBack = new Map<string, number>();
-      const { data: itemRows } = await supabase
+      const itemRows = await fetchAllRows((from, to) => supabase
         .from('sale_return_items')
-        .select('return_id, quantity, unit_cost, destination');
-      (itemRows || []).forEach(item => {
+        .select('id, return_id, quantity, unit_cost, destination')
+        .order('id')
+        .range(from, to))
+        .catch(() => []);
+      itemRows.forEach(item => {
         if (item.destination !== 'ESTOQUE') return;
         costBack.set(item.return_id, (costBack.get(item.return_id) ?? 0) + Number(item.unit_cost ?? 0) * Number(item.quantity));
       });
-      (returnRows || []).forEach(r => {
+      returnRows.forEach(r => {
         const list = returnsBySale.get(r.sale_id) ?? [];
         list.push({
           id: r.id,
@@ -1491,10 +1506,11 @@ export const supabaseService = {
 
     // Caixas do PDV ja fechados (estorno bloqueado). Tolerante a falha antes da migration 20261105.
     const closedSessions = new Set<string>();
-    const { data: closedRows, error: closedError } = await supabase.rpc('list_closed_cash_session_ids');
-    if (!closedError) ((closedRows || []) as unknown[]).forEach(row => closedSessions.add(String(typeof row === 'object' && row !== null ? Object.values(row)[0] : row)));
+    const sessionId = (row: unknown) => String(typeof row === 'object' && row !== null ? Object.values(row)[0] : row);
+    const closedRows = await fetchAllRows<unknown>((from, to) => supabase.rpc('list_closed_cash_session_ids').range(from, to), sessionId).catch(() => []);
+    closedRows.forEach(row => closedSessions.add(sessionId(row)));
 
-    return (data || []).map(s => ({
+    return data.map(s => ({
       id: s.id,
       cashClosed: Boolean(s.cash_session_id && closedSessions.has(s.cash_session_id)),
       invoiceNumber: s.invoice_number,
@@ -1557,6 +1573,20 @@ export const supabaseService = {
       .order('created_at', { ascending: false })
       .limit(200);
     if (error) throw error;
+
+    // O corte de 1.000 linhas tambem vale para os itens dentro de cada balanco: os que
+    // chegaram no limite sao lidos de novo, por inteiro.
+    const cutCounts = (data || []).filter((row: any) => (row.stock_count_items || []).length >= PAGE_SIZE);
+    for (const row of cutCounts as any[]) {
+      row.stock_count_items = await fetchAllRows((from, to) => supabase
+        .from('stock_count_items')
+        .select('*')
+        .eq('count_id', row.id)
+        .order('product_id')
+        .range(from, to),
+        item => item.product_id);
+    }
+
     return (data || []).map((row: any) => ({
       id: row.id,
       unitId: row.unit_id,
@@ -1616,42 +1646,48 @@ export const supabaseService = {
 
   // Seriais em estoque de um produto (todas as lojas que o usuario enxerga), para reimprimir etiquetas.
   async getProductSerials(productId: string): Promise<{ serial: string; unitId: string; status: string }[]> {
-    const { data, error } = await supabase
+    const data = await fetchAllRows((from, to) => supabase
       .from('product_serial_units')
-      .select('serial_number, unit_id, status')
+      .select('id, serial_number, unit_id, status')
       .eq('product_id', productId)
       .in('status', ['DISPONIVEL', 'RESERVADO'])
-      .order('serial_number');
-    if (error) throw error;
-    return (data || []).map((row: any) => ({ serial: String(row.serial_number), unitId: row.unit_id, status: row.status }));
+      .order('serial_number')
+      .order('id')
+      .range(from, to));
+    return data.map((row: any) => ({ serial: String(row.serial_number), unitId: row.unit_id, status: row.status }));
   },
 
   // Seriais em estoque numa loja (para reconhecer o serial bipado no balanco).
   async getStoreSerials(unitId: string): Promise<{ productId: string; serial: string; status: string }[]> {
-    const { data, error } = await supabase
+    const data = await fetchAllRows((from, to) => supabase
       .from('product_serial_units')
-      .select('product_id, serial_number, status')
+      .select('id, product_id, serial_number, status')
       .eq('unit_id', unitId)
-      .in('status', ['DISPONIVEL', 'RESERVADO']);
-    if (error) throw error;
-    return (data || []).map((row: any) => ({ productId: row.product_id, serial: String(row.serial_number).toUpperCase(), status: row.status }));
+      .in('status', ['DISPONIVEL', 'RESERVADO'])
+      .order('id')
+      .range(from, to));
+    return data.map((row: any) => ({ productId: row.product_id, serial: String(row.serial_number).toUpperCase(), status: row.status }));
   },
 
   // === Avariados (2.9): saldo por loja (sem serial) e unidades serializadas avariadas ===
   async getDamagedStock(): Promise<{ unitId: string; productId: string; quantity: number; serials: string[] }[]> {
     const rows = new Map<string, { unitId: string; productId: string; quantity: number; serials: string[] }>();
-    const { data: stock, error: stockError } = await supabase
+    const stock = await fetchAllRows((from, to) => supabase
       .from('product_damaged_stock')
       .select('unit_id, product_id, quantity')
-      .gt('quantity', 0);
-    if (stockError) throw stockError;
-    (stock || []).forEach(row => rows.set(`${row.unit_id}|${row.product_id}`, { unitId: row.unit_id, productId: row.product_id, quantity: Number(row.quantity), serials: [] }));
-    const { data: units, error: unitsError } = await supabase
+      .gt('quantity', 0)
+      .order('unit_id')
+      .order('product_id')
+      .range(from, to),
+      row => `${row.unit_id}|${row.product_id}`);
+    stock.forEach(row => rows.set(`${row.unit_id}|${row.product_id}`, { unitId: row.unit_id, productId: row.product_id, quantity: Number(row.quantity), serials: [] }));
+    const units = await fetchAllRows((from, to) => supabase
       .from('product_serial_units')
-      .select('unit_id, product_id, serial_number')
-      .eq('status', 'AVARIADO');
-    if (unitsError) throw unitsError;
-    (units || []).forEach(unit => {
+      .select('id, unit_id, product_id, serial_number')
+      .eq('status', 'AVARIADO')
+      .order('id')
+      .range(from, to));
+    units.forEach(unit => {
       const key = `${unit.unit_id}|${unit.product_id}`;
       const row = rows.get(key) ?? { unitId: unit.unit_id, productId: unit.product_id, quantity: 0, serials: [] };
       row.quantity += 1;
@@ -1685,13 +1721,14 @@ export const supabaseService = {
 
   // NFS-e dos servicos das vendas visiveis (RLS por loja). Antes da migration 20261113: lista vazia.
   async listSaleServiceInvoices(): Promise<SaleServiceInvoice[]> {
-    const { data, error } = await supabase
+    const data = await fetchAllRows((from, to) => supabase
       .from('sale_service_invoices')
       .select('id, sale_id, status, number, danfse_url, xml_url, message, environment, amount')
       .order('created_at', { ascending: false })
-      .limit(5000);
-    if (error) return [];
-    return (data || []).map(row => ({
+      .order('id')
+      .range(from, to))
+      .catch(() => []);
+    return data.map(row => ({
       id: row.id,
       saleId: row.sale_id,
       status: row.status,
@@ -1776,13 +1813,14 @@ export const supabaseService = {
 
   // === EXPENSES ===
   async getExpenses(): Promise<Expense[]> {
-    const { data, error } = await supabase
+    const data = await fetchAllRows((from, to) => supabase
       .from('expenses')
       .select('*')
-      .order('timestamp', { ascending: false });
+      .order('timestamp', { ascending: false })
+      .order('id')
+      .range(from, to));
 
-    if (error) throw error;
-    return (data || []).map(e => ({
+    return data.map(e => ({
       id: e.id,
       unitId: e.unit_id,
       description: e.description,
@@ -1819,13 +1857,14 @@ export const supabaseService = {
 
   // === TRADE INS ===
   async getTradeIns(): Promise<TradeIn[]> {
-    const { data, error } = await supabase
+    const data = await fetchAllRows((from, to) => supabase
       .from('trade_ins')
       .select('*')
-      .order('timestamp', { ascending: false });
+      .order('timestamp', { ascending: false })
+      .order('id')
+      .range(from, to));
 
-    if (error) throw error;
-    return (data || []).map(t => ({
+    return data.map(t => ({
       id: t.id,
       sellerName: t.seller_name,
       sellerCpf: t.seller_cpf,
@@ -1877,13 +1916,14 @@ export const supabaseService = {
 
   // === WORK ORDERS ===
   async getWorkOrders(): Promise<WorkOrder[]> {
-    const { data, error } = await supabase
+    const data = await fetchAllRows((from, to) => supabase
       .from('work_orders')
       .select('*')
-      .order('timestamp', { ascending: false });
+      .order('timestamp', { ascending: false })
+      .order('id')
+      .range(from, to));
 
-    if (error) throw error;
-    return (data || []).map(w => ({
+    return data.map(w => ({
       id: w.id,
       osNumber: w.os_number,
       clientName: w.client_name,
