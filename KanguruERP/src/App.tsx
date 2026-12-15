@@ -43,8 +43,10 @@ import {
   ClipboardCheck,
   Megaphone,
   Sparkles,
-  Globe2
+  Globe2,
+  MessagesSquare
 } from 'lucide-react';
+import CrmView from './components/crm/CrmView';
 import CurrencyTicker from './components/CurrencyTicker';
 import CurrencyView from './components/CurrencyView';
 
@@ -97,7 +99,7 @@ export default function App() {
   } = useErpStore();
 
   // Active Main View Tab
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'estoque' | 'balanco' | 'servicos' | 'clientes' | 'vendas' | 'caixa' | 'financeiro' | 'admin' | 'configuracoes' | 'comunicados' | 'agencia' | 'cotacao'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'estoque' | 'balanco' | 'servicos' | 'clientes' | 'vendas' | 'caixa' | 'financeiro' | 'admin' | 'configuracoes' | 'comunicados' | 'agencia' | 'crm' | 'cotacao'>('dashboard');
   const [attentionOpen, setAttentionOpen] = useState(false);
   // Aba aberta por um alerta ou por um link entre as duas partes (Caixa e Contas / Resultados).
   const [financeiroTab, setFinanceiroTab] = useState<FinanceiroTab | undefined>(undefined);
@@ -146,10 +148,10 @@ export default function App() {
     setFinanceiroTab(undefined);
     setActiveTab(target === 'fornecedores' ? 'admin' : target);
   };
-  // A Agencia ocupa a tela inteira; "Voltar ao ERP" volta para a ultima tela aberta.
+  // A Agencia e o CRM ocupam a tela inteira; "Voltar ao ERP" volta para a ultima tela aberta.
   const agencyReturnTab = useRef<typeof activeTab>('dashboard');
   useEffect(() => {
-    if (activeTab !== 'agencia') agencyReturnTab.current = activeTab;
+    if (activeTab !== 'agencia' && activeTab !== 'crm') agencyReturnTab.current = activeTab;
     if (activeTab !== 'configuracoes') setSettingsTab(undefined);
   }, [activeTab]);
   // Volta do login do Instagram (VideoMaker): ?instagram=ok|erro&motivo=...&loja=...
@@ -168,10 +170,24 @@ export default function App() {
     if (instagramReturn && currentUser) setActiveTab('agencia');
   }, [instagramReturn, currentUser]);
   const insights = useFranchiseeInsights(currentUser, products, inventory, sales, storeConfigs);
-  const subscription = useSubscriptionState(currentUser?.tenantId);
+  const isCrmAttendant = currentUser?.role === UserRole.CRM_ATTENDANT;
+  const subscription = useSubscriptionState(isCrmAttendant ? null : currentUser?.tenantId);
 
   if (!currentUser) {
     return <LoginScreen accessError={authProfileError} />;
+  }
+
+  // Atendente do CRM: so o CRM (o banco tambem nega qualquer dado do ERP para ele).
+  if (isCrmAttendant) {
+    return (
+      <CrmView
+        currentUser={currentUser}
+        onLogout={() => {
+          void supabase.auth.signOut();
+          setCurrentUser(null);
+        }}
+      />
+    );
   }
 
   const isPlatformAdmin = currentUser.role === UserRole.SUPER_ADMIN;
@@ -240,7 +256,8 @@ export default function App() {
     { id: 'cotacao', name: 'Cotação de moedas', icon: Globe2 },
     { id: 'configuracoes', name: 'Configurações', icon: Settings },
     { id: 'comunicados', name: 'Comunicados', icon: Megaphone },
-    { id: 'agencia', name: 'Agência de IA', icon: Sparkles }
+    { id: 'agencia', name: 'Agência de IA', icon: Sparkles },
+    { id: 'crm', name: 'CRM', icon: MessagesSquare }
   ] as const;
 
   // Gerente de loja: so as areas liberadas pelo dono; Configuracoes so para o administrador.
@@ -255,6 +272,7 @@ export default function App() {
     financeiro: 'financeiro',
     admin: 'fornecedores',
     agencia: 'agencia',
+    crm: 'crm',
   };
   const canOpen = (id: (typeof navigationItems)[number]['id']) => {
     // Comunicados da rede: so aparece quando a empresa recebeu algum.
@@ -498,6 +516,13 @@ export default function App() {
               onExit={() => setActiveTab(agencyReturnTab.current)}
               instagramReturn={instagramReturn}
               onInstagramReturnHandled={() => setInstagramReturn(null)}
+            />
+          )}
+
+          {tab === 'crm' && (
+            <CrmView
+              currentUser={currentUser}
+              onExit={() => setActiveTab(agencyReturnTab.current)}
             />
           )}
 

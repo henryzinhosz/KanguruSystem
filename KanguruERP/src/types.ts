@@ -11,7 +11,9 @@ export enum UserRole {
   OPERATOR = 'OPERATOR',
   // Painel da Rede (franqueadora): so leitura das franquias da rede.
   NETWORK_OWNER = 'NETWORK_OWNER',
-  NETWORK_MANAGER = 'NETWORK_MANAGER'
+  NETWORK_MANAGER = 'NETWORK_MANAGER',
+  // Atendente do CRM (vendedor com usuario e senha): so abre o CRM, nada do ERP.
+  CRM_ATTENDANT = 'CRM_ATTENDANT'
 }
 
 export const isNetworkRole = (role: UserRole | string | undefined) =>
@@ -34,7 +36,7 @@ export interface User {
 }
 
 // Areas do ERP que o dono libera para cada gerente (Configuracoes fica sempre so com o dono).
-export type ErpArea = 'relatorios' | 'estoque' | 'servicos' | 'clientes' | 'troca_gamer' | 'financeiro' | 'fornecedores' | 'agencia';
+export type ErpArea = 'relatorios' | 'estoque' | 'servicos' | 'clientes' | 'troca_gamer' | 'financeiro' | 'fornecedores' | 'agencia' | 'crm';
 export type ErpPermissions = Partial<Record<ErpArea, boolean>>;
 
 export const ERP_AREA_LABELS: Record<ErpArea, string> = {
@@ -46,6 +48,7 @@ export const ERP_AREA_LABELS: Record<ErpArea, string> = {
   financeiro: 'Caixa e Contas + Resultados',
   fornecedores: 'Fornecedores',
   agencia: 'Agência de IA',
+  crm: 'CRM',
 };
 
 export const DEFAULT_MANAGER_PERMISSIONS: ErpPermissions = {
@@ -57,6 +60,7 @@ export const DEFAULT_MANAGER_PERMISSIONS: ErpPermissions = {
   financeiro: false,
   fornecedores: false,
   agencia: false,
+  crm: false,
 };
 
 export interface TenantUser {

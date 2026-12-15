@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { supabase } from '../db/supabaseClient';
 import { Lock, Mail, ChevronRight } from 'lucide-react';
+import { loginEmailOf } from '../db/crm';
 
 interface LoginScreenProps {
   accessError?: string | null;
@@ -25,12 +26,12 @@ export default function LoginScreen({ accessError }: LoginScreenProps) {
 
     try {
       const { data, error: signInError } = await supabase.auth.signInWithPassword({
-        email: email.trim(),
+        email: loginEmailOf(email),
         password
       });
 
       if (signInError) {
-        setError(signInError.message || 'E-mail ou senha incorretos.');
+        setError(/invalid login credentials/i.test(signInError.message || '') ? 'Usuário ou senha incorretos.' : (signInError.message || 'Usuário ou senha incorretos.'));
         return;
       }
 
@@ -69,16 +70,18 @@ export default function LoginScreen({ accessError }: LoginScreenProps) {
             )}
 
             <div className="space-y-1.5">
-              <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider">E-mail de Acesso</label>
+              <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider">E-mail ou usuário</label>
               <div className="relative rounded-xl shadow-xs">
                 <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                   <Mail className="h-4 w-4 text-slate-400" />
                 </div>
                 <input
-                  type="email"
+                  type="text"
+                  autoComplete="username"
+                  autoCapitalize="none"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="exemplo@vortex.com"
+                  placeholder="seu@email.com ou usuário"
                   className="block w-full pl-10 pr-4 py-2.5 bg-slate-900/60 border border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm text-white placeholder-slate-500 transition font-medium"
                 />
               </div>
