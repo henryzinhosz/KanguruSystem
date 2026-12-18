@@ -6,7 +6,7 @@ import {
   searchPosCustomers,
   type PosCustomer,
 } from '../services/supabase/customers';
-import { isValidCpf, maskCpf } from './cpf';
+import { documentLabel, isDocumentComplete, isValidDocument, maskDocument } from './cpf';
 import { formatCpf } from './reservationVoucher';
 
 function customerErrorMessage(error: unknown): string {
@@ -16,7 +16,7 @@ function customerErrorMessage(error: unknown): string {
       ? error.message
       : 'Ocorreu um erro inesperado.';
   if (message.includes('Customer CPF already registered')) {
-    return 'Já existe um cliente com este CPF. Busque pelo CPF na lista de clientes.';
+    return 'Já existe um cliente com este CPF/CNPJ. Busque pelo número na lista de clientes.';
   }
   if (message.includes('LGPD consent answer is required')) {
     return 'Responda o consentimento LGPD do cliente.';
@@ -54,7 +54,7 @@ export function CustomerPickerModal({ onSelect, onNew, onClose }: {
     }
   }
 
-  const typedCpf = query.replace(/\D/g, '').length === 11 ? query : '';
+  const typedCpf = isDocumentComplete(query) ? query : '';
 
   return (
     <div className="modal-backdrop" role="presentation">
@@ -67,7 +67,7 @@ export function CustomerPickerModal({ onSelect, onNew, onClose }: {
           <button className="icon-button" type="button" title="Fechar" onClick={onClose}><X size={20} /></button>
         </div>
         <form className="search-form" onSubmit={(event) => void search(event)}>
-          <input autoFocus placeholder="CPF, código ou nome do cliente" value={query} onChange={(event) => setQuery(event.target.value)} />
+          <input autoFocus placeholder="CPF, CNPJ, código ou nome do cliente" value={query} onChange={(event) => setQuery(event.target.value)} />
           <button className="icon-button search-button" type="submit" disabled={busy} title="Buscar clientes"><Search size={21} /></button>
         </form>
         {error && <p className="field-error">{error}</p>}
@@ -76,7 +76,7 @@ export function CustomerPickerModal({ onSelect, onNew, onClose }: {
             <button key={customer.id} className="product-row" type="button" onClick={() => onSelect(customer)}>
               <span>
                 <strong>{customer.name}</strong>
-                <small>CPF {formatCpf(customer.cpf)} | Código {customer.code}</small>
+                <small>{documentLabel(customer.cpf)} {formatCpf(customer.cpf)} | Código {customer.code}</small>
               </span>
               <span>
                 <small>{customer.phone}</small>
@@ -107,7 +107,7 @@ export function CustomerFormModal({ customer, initialCpf, onSaved, onClose }: {
   onClose: () => void;
 }) {
   const editing = customer !== null;
-  const [cpf, setCpf] = useState(maskCpf(customer?.cpf ?? initialCpf));
+  const [cpf, setCpf] = useState(maskDocument(customer?.cpf ?? initialCpf));
   const [name, setName] = useState(customer?.name ?? '');
   const [phone, setPhone] = useState(customer?.phone ?? '');
   const [email, setEmail] = useState(customer?.email ?? '');
@@ -124,8 +124,9 @@ export function CustomerFormModal({ customer, initialCpf, onSaved, onClose }: {
   const [cepStatus, setCepStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const cpfComplete = cpf.replace(/\D/g, '').length === 11;
-  const cpfValid = isValidCpf(cpf);
+  const cpfComplete = isDocumentComplete(cpf);
+  const cpfValid = isValidDocument(cpf);
+  const isCompany = documentLabel(cpf) === 'CNPJ';
 
   async function changeCep(value: string) {
     const masked = maskCep(value);
@@ -152,8 +153,8 @@ export function CustomerFormModal({ customer, initialCpf, onSaved, onClose }: {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    if (!editing && !cpfValid) { setError('CPF inválido. Confira os números.'); return; }
-    if (!name.trim() || !phone.trim()) { setError('Informe nome e celular do cliente.'); return; }
+    if (!editing && !cpfValid) { setError(` inválido. Confira os números.`); return; }
+    if (!name.trim() || !phone.trim()) { setError(isCompany ? 'Informe a razão social e o celular do cliente.' : 'Informe nome e celular do cliente.'); return; }
     if (!consent) { setError('Responda o consentimento LGPD do cliente.'); return; }
     setBusy(true);
     try {
@@ -191,17 +192,17 @@ export function CustomerFormModal({ customer, initialCpf, onSaved, onClose }: {
           </div>
           <button className="icon-button" type="button" title="Fechar" onClick={onClose} disabled={busy}><X size={20} /></button>
         </div>
-        {editing && <p className="modal-copy">CPF e nome só podem ser alterados no ERP.</p>}
+        {editing && <p className="modal-copy">CPF/CNPJ e nome só podem ser alterados no ERP.</p>}
         <form onSubmit={(event) => void submit(event)}>
           <div className="customer-form-grid">
             <label>
-              CPF
-              <input autoFocus={!editing} required readOnly={editing} inputMode="numeric" placeholder="000.000.000-00"
-                value={cpf} onChange={(event) => setCpf(maskCpf(event.target.value))} />
-              {!editing && cpfComplete && !cpfValid && <small className="field-error">CPF inválido. Confira os números.</small>}
+              CPF ou CNPJ
+              <input autoFocus={!editing} required readOnly={editing} inputMode="numeric" placeholder="CPF ou CNPJ"
+                value={cpf} onChange={(event) => setCpf(maskDocument(event.target.value))} />
+              {!editing && cpfComplete && !cpfValid && <small className="field-error">{documentLabel(cpf)} inválido. Confira os números.</small>}
             </label>
             <label className="span-2">
-              Nome completo
+              {isCompany ? 'Razão social' : 'Nome completo'}
               <input required readOnly={editing} maxLength={160} value={name} onChange={(event) => setName(event.target.value)} />
             </label>
             <label>

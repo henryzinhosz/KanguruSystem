@@ -1085,7 +1085,7 @@ export const supabaseService = {
       : await supabase.from('customers').insert(payload);
     if (error) {
       if (error.code === '23505' && String(error.message || '').includes('customers_tenant_cpf_key')) {
-        throw new Error('Já existe um cliente com este CPF.');
+        throw new Error('Já existe um cliente com este CPF/CNPJ.');
       }
       throw error;
     }

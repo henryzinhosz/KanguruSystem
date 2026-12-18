@@ -17,6 +17,7 @@ import {
 } from '../services/supabase/workOrders';
 import { CustomerFormModal, CustomerPickerModal } from './CustomerModals';
 import { formatCpf } from './reservationVoucher';
+import { documentLabel } from './cpf';
 import { formatDateOnly, printWorkOrder } from './workOrderPrint';
 
 // Ordem de Servico: abrir (comprovante de entrada), acompanhar o status, cobrar
@@ -218,7 +219,7 @@ function NewWorkOrder({ seller, sellerSlot, loadStore, onCharge, onCreated, onCa
           <UserRound size={20} />
           <span>
             <strong>{customer.name}</strong>
-            <small>CPF {formatCpf(customer.cpf)} · {customer.phone}{customer.city ? ` · ${customer.city}/${customer.state ?? ''}` : ''}</small>
+            <small>{documentLabel(customer.cpf)} {formatCpf(customer.cpf)} · {customer.phone}{customer.city ? ` · ${customer.city}/${customer.state ?? ''}` : ''}</small>
           </span>
           <button className="text-action" type="button" onClick={() => setCustomerForm({ customer, cpf: customer.cpf })} disabled={busy}>Editar</button>
           <button className="text-action" type="button" onClick={() => setCustomer(null)} disabled={busy}>Trocar</button>
@@ -406,7 +407,7 @@ function WorkOrderDetail({ orderId, seller, sellerSlot, loadStore, onCharge, onB
       </p>
 
       <div className="wo-summary">
-        <div><small>Cliente</small><strong>{order.customerName}</strong><span>{order.customerCpf ? `CPF ${formatCpf(order.customerCpf)} · ` : ''}{order.customerPhone}</span></div>
+        <div><small>Cliente</small><strong>{order.customerName}</strong><span>{order.customerCpf ? `${documentLabel(order.customerCpf)} ${formatCpf(order.customerCpf)} · ` : ''}{order.customerPhone}</span></div>
         <div><small>Aparelho</small><strong>{[order.equipmentType, order.equipment].filter(Boolean).join(' · ')}</strong><span>{order.serialNumber ? `S/N ${order.serialNumber}` : 'Sem nº de série'}</span></div>
         <div><small>Acessórios</small><span>{order.accessories ?? 'Nenhum'}</span></div>
         <div><small>Estado na entrada</small><span>{order.entryCondition}</span></div>

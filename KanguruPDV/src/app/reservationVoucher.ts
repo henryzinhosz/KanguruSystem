@@ -1,5 +1,6 @@
 import type { PosStoreProfile } from '../services/supabase/terminal';
 import logoUrl from '../assets/beb-games-logo.png';
+import { formatDocument } from './cpf';
 
 // Voucher de reserva em uma folha A4, no layout do voucher em papel da rede: em cima
 // a via da loja (controle da reserva, com assinatura do cliente) e, depois da linha
@@ -43,11 +44,9 @@ const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: '
 const escapeHtml = (value: string) =>
   value.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char] as string));
 
+// CPF (ou CNPJ, no cadastro de empresas) formatado.
 export function formatCpf(value: string | null): string {
-  const digits = (value ?? '').replace(/\D/g, '');
-  return digits.length === 11
-    ? `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9)}`
-    : value ?? '';
+  return formatDocument(value);
 }
 
 const formatDate = (iso: string) => new Date(iso).toLocaleDateString('pt-BR');

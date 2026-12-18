@@ -4,6 +4,7 @@ import type { LucideIcon } from 'lucide-react';
 import type { Customer } from '../types';
 import { formatMoney } from '../db/finance';
 import { getCustomerHistory, type CustomerHistory } from '../db/insights';
+import { documentLabel, formatDocument } from '../db/document';
 
 // Ficha completa do cliente (desenho aprovado em 2026-11-03): resumo + abas Compras, Garantias,
 // Ordens de servico, Vales, Reservas e Troca Gamer. So as lojas que o usuario enxerga.
@@ -29,7 +30,7 @@ const PAYMENT_LABEL: Record<string, string> = {
   DINHEIRO: 'Dinheiro', PIX: 'Pix', CREDITO: 'Crédito', DEBITO: 'Débito', VOUCHER: 'Vale-troca', CREDIARIO: 'Crediário', DIVIDIDO: 'Dividido', VALE: 'Vale-troca',
 };
 
-const formatCpf = (cpf: string) => cpf.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4');
+const formatCpf = (cpf: string) => formatDocument(cpf);
 const date = (value: string | null) => (value ? new Date(value.length === 10 ? `${value}T12:00:00` : value).toLocaleDateString('pt-BR') : '—');
 const errorText = (error: unknown) =>
   error instanceof Error ? error.message : (error as { message?: string })?.message || 'Não foi possível carregar o histórico.';
@@ -70,7 +71,7 @@ export default function CustomerDetail({ customer, onBack, onEdit }: { customer:
         <div className="min-w-0 flex-1">
           <p className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Cliente código {customer.code}</p>
           <h3 className="text-base font-bold text-slate-900">{customer.name}{!customer.isActive && <span className="ml-2 px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[9px] font-bold">INATIVO</span>}</h3>
-          <p className="text-slate-600">CPF {formatCpf(customer.cpf)} · {customer.phone}{customer.email ? ` · ${customer.email}` : ''}</p>
+          <p className="text-slate-600">{documentLabel(customer.cpf)} {formatCpf(customer.cpf)} · {customer.phone}{customer.email ? ` · ${customer.email}` : ''}</p>
           {customer.address && (
             <p className="text-slate-500">
               {customer.address}{customer.addressNumber ? `, ${customer.addressNumber}` : ''}{customer.complement ? ` - ${customer.complement}` : ''}

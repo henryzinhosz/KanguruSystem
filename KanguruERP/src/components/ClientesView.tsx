@@ -4,6 +4,7 @@ import { Customer, Product, Sale, StoreConfig } from '../types';
 import { supabaseService } from '../db/supabaseService';
 import CustomerDetail from './CustomerDetail';
 import { formatMoney } from '../db/finance';
+import { documentLabel, formatDocument, isValidDocument, maskDocument } from '../db/document';
 
 interface ClientesViewProps {
   sales: Sale[];
@@ -36,36 +37,14 @@ const EMPTY_FORM: CustomerForm = {
 
 const onlyDigits = (value: string) => value.replace(/\D/g, '');
 
-export const formatCpf = (value: string | null | undefined) => {
-  const digits = onlyDigits(value ?? '');
-  return digits.length === 11 ? `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9)}` : value ?? '';
-};
-
-const maskCpf = (value: string) => {
-  const digits = onlyDigits(value).slice(0, 11);
-  return digits
-    .replace(/^(\d{3})(\d)/, '$1.$2')
-    .replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3')
-    .replace(/\.(\d{3})(\d)/, '.$1-$2');
-};
+// CPF ou CNPJ formatado (nome antigo mantido: usado em outras telas).
+export const formatCpf = (value: string | null | undefined) => formatDocument(value);
 
 const maskCep = (value: string) => {
   const digits = onlyDigits(value).slice(0, 8);
   return digits.length > 5 ? `${digits.slice(0, 5)}-${digits.slice(5)}` : digits;
 };
 
-// Mesma regra do banco (is_valid_cpf).
-const isValidCpf = (value: string) => {
-  const digits = onlyDigits(value);
-  if (digits.length !== 11 || /^(\d)\1{10}$/.test(digits)) return false;
-  const check = (length: number) => {
-    let sum = 0;
-    for (let index = 0; index < length; index += 1) sum += Number(digits[index]) * (length + 1 - index);
-    const rest = (sum * 10) % 11;
-    return rest === 10 ? 0 : rest;
-  };
-  return check(9) === Number(digits[9]) && check(10) === Number(digits[10]);
-};
 
 // Fim da garantia: data da venda + meses (ate o fim do dia).
 const warrantyEnd = (saleDate: string, months: number) => {
@@ -129,7 +108,7 @@ export default function ClientesView({ sales, products, storeConfigs }: Clientes
   const openEdit = (customer: Customer) => {
     setForm({
       id: customer.id,
-      cpf: maskCpf(customer.cpf),
+      cpf: maskDocument(customer.cpf),
       name: customer.name,
       phone: customer.phone,
       email: customer.email ?? '',
@@ -181,8 +160,8 @@ export default function ClientesView({ sales, products, storeConfigs }: Clientes
     event.preventDefault();
     setError('');
     setMessage('');
-    if (!isValidCpf(form.cpf)) { setError('CPF inválido. Confira os números.'); return; }
-    if (!form.name.trim() || !form.phone.trim()) { setError('Informe nome e celular do cliente.'); return; }
+    if (!isValidDocument(form.cpf)) { setError(`Confira os números: ${documentLabel(form.cpf)} inválido.`); return; }
+    if (!form.name.trim() || !form.phone.trim()) { setError(documentLabel(form.cpf) === 'CNPJ' ? 'Informe a razão social e o celular do cliente.' : 'Informe nome e celular do cliente.'); return; }
     if (!form.lgpdConsent) { setError('Responda o consentimento LGPD do cliente.'); return; }
     setBusy(true);
     try {
@@ -257,14 +236,14 @@ export default function ClientesView({ sales, products, storeConfigs }: Clientes
             <input
               value={search}
               onChange={event => setSearch(event.target.value)}
-              placeholder="Buscar por nome, CPF, código ou telefone"
+              placeholder="Buscar por nome, CPF/CNPJ, código ou telefone"
               className="w-full bg-slate-50 text-xs rounded-lg pl-9 pr-3 py-2.5 border border-slate-200 outline-none focus:ring-1 focus:ring-blue-500 font-semibold"
             />
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-xs text-left">
               <thead className="bg-slate-50 text-slate-500 uppercase text-[10px]">
-                <tr><th className="p-3">Código</th><th className="p-3">Cliente</th><th className="p-3">CPF</th><th className="p-3">Celular</th><th className="p-3">Cidade</th><th className="p-3 text-right">Ações</th></tr>
+                <tr><th className="p-3">Código</th><th className="p-3">Cliente</th><th className="p-3">CPF/CNPJ</th><th className="p-3">Celular</th><th className="p-3">Cidade</th><th className="p-3 text-right">Ações</th></tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filtered.map(customer => (
@@ -295,12 +274,12 @@ export default function ClientesView({ sales, products, storeConfigs }: Clientes
             {error && <p role="alert" className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg p-3">{error}</p>}
             <div className="grid grid-cols-2 gap-3">
               <label className="block text-xs font-bold text-slate-700">
-                CPF
-                <input required inputMode="numeric" placeholder="000.000.000-00" value={form.cpf} onChange={event => setForm(current => ({ ...current, cpf: maskCpf(event.target.value) }))} className={inputClass} />
+                CPF ou CNPJ
+                <input required inputMode="numeric" placeholder="CPF ou CNPJ" value={form.cpf} onChange={event => setForm(current => ({ ...current, cpf: maskDocument(event.target.value) }))} className={inputClass} />
               </label>
               {field('phone', 'Celular', { required: true, type: 'tel' })}
             </div>
-            {field('name', 'Nome completo', { required: true, maxLength: 160 })}
+            {field('name', documentLabel(form.cpf) === 'CNPJ' ? 'Razão social' : 'Nome completo', { required: true, maxLength: 160 })}
             {field('email', 'E-mail (opcional)', { type: 'email' })}
             <div className="grid grid-cols-3 gap-3">
               <label className="block text-xs font-bold text-slate-700">

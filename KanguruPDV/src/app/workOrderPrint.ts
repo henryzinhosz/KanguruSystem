@@ -2,6 +2,7 @@ import type { PosStoreProfile } from '../services/supabase/terminal';
 import type { WorkOrderRecord } from '../services/supabase/workOrders';
 import { printHtmlDocument } from './receiptPrint';
 import { formatCpf } from './reservationVoucher';
+import { documentLabel } from './cpf';
 import logoUrl from '../assets/beb-games-logo.png';
 
 // Comprovantes da Ordem de Servico, A4 em duas vias (loja assinada + cliente):
@@ -115,7 +116,7 @@ function via(data: WorkOrderRecord, store: PosStoreProfile | null, logo: string,
     <h2>1. Cliente</h2>
     <table>
       ${row('Nome', data.customerName)}
-      ${row('CPF', data.customerCpf ? formatCpf(data.customerCpf) : null)}
+      ${row(documentLabel(data.customerCpf), data.customerCpf ? formatCpf(data.customerCpf) : null)}
       ${row('Celular', data.customerPhone)}
       ${row('Endereço', data.customerAddress)}
     </table>
@@ -149,7 +150,7 @@ function via(data: WorkOrderRecord, store: PosStoreProfile | null, logo: string,
       <div class="sign">
         <div class="line"></div>
         <strong>Assinatura do cliente</strong>
-        <span>${e(data.customerName)}${data.customerCpf ? ` · CPF ${e(formatCpf(data.customerCpf))}` : ''}</span>
+        <span>${e(data.customerName)}${data.customerCpf ? ` · ${documentLabel(data.customerCpf)} ${e(formatCpf(data.customerCpf))}` : ''}</span>
       </div>
       <div class="sign">
         <div class="line"></div>

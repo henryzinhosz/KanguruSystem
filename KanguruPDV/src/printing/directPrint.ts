@@ -5,6 +5,7 @@ import type { PosSaleReceipt } from '../services/supabase/sales';
 import type { PosStoreProfile } from '../services/supabase/terminal';
 import { formatReceiptNumber, instagramUrl } from '../app/receiptPrint';
 import logoUrl from '../assets/beb-games-logo.png';
+import { documentLabel, formatDocument } from '../app/cpf';
 import { COLUMNS, EscPos, imageToBits } from './escpos';
 
 // Impressao direta na termica (2.8c): a impressora e escolhida pelo nome do Windows em cada PC
@@ -73,7 +74,7 @@ function logoBits() {
 
 function formatCpf(value: string | null): string {
   const digits = (value ?? '').replace(/\D/g, '');
-  return digits.length === 11 ? `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9)}` : '999.999.999-99';
+  return digits.length === 11 || digits.length === 14 ? formatDocument(digits) : '999.999.999-99';
 }
 
 function formatCnpj(value: string): string {
@@ -134,7 +135,7 @@ async function davVia(doc: EscPos, receipt: PosSaleReceipt, store: PosStoreProfi
   const issued = new Date(receipt.timestamp);
   doc.align('left').line().pair(`Cupom : ${formatReceiptNumber(receipt.receiptNumber)}`, `Data : ${issued.toLocaleDateString('pt-BR')}`);
   if (receipt.sellerName) doc.line(`Vendedor : ${receipt.sellerName.toUpperCase()}`);
-  doc.line().line(receipt.clientName ? receipt.clientName.toUpperCase() : 'CONSUMIDOR').line(`CPF : ${formatCpf(receipt.clientCpf)}`);
+  doc.line().line(receipt.clientName ? receipt.clientName.toUpperCase() : 'CONSUMIDOR').line(`${documentLabel(receipt.clientCpf)} : ${formatCpf(receipt.clientCpf)}`);
   const link = instagramUrl(store?.instagram);
   if (link) doc.align('center').line().qr(link, 6).line();
   doc.align('left').line().wrap(RECEIPT_FOOTER).line();
@@ -195,8 +196,8 @@ async function buildNfce(receipt: PosSaleReceipt, store: PosStoreProfile | null,
     doc.line(`Emissão ${issued.toLocaleDateString('pt-BR')} ${issued.toLocaleTimeString('pt-BR')}`).line(label);
     doc.line(`Protocolo de Autorização ${nfce.protocol ?? ''}`);
     doc.line(`Data de Autorização ${authorized.toLocaleDateString('pt-BR')} ${authorized.toLocaleTimeString('pt-BR')}`);
-    doc.line(cpf.length === 11 ? `CONSUMIDOR CPF: ${formatCpf(cpf)}` : 'CONSUMIDOR NÃO IDENTIFICADO');
-    if (cpf.length === 11 && receipt.clientName) doc.line(receipt.clientName.toUpperCase());
+    doc.line(cpf.length === 11 || cpf.length === 14 ? `CONSUMIDOR ${documentLabel(cpf)}: ${formatCpf(cpf)}` : 'CONSUMIDOR NÃO IDENTIFICADO');
+    if ((cpf.length === 11 || cpf.length === 14) && receipt.clientName) doc.line(receipt.clientName.toUpperCase());
     doc.line().wrap(`*Tributos Totais Incidentes (Lei Federal 12.741/2012): R$ ${money(taxTotal)}`);
     doc.align('left').line().pair(`Cupom: ${formatReceiptNumber(receipt.receiptNumber)}`, receipt.sellerName ? `Vendedor: ${receipt.sellerName.toUpperCase()}` : '');
     doc.wrap(RECEIPT_FOOTER).feed(4).cut();

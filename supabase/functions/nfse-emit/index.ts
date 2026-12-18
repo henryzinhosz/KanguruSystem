@@ -193,11 +193,12 @@ Deno.serve(async (request) => {
     groups.set(key, group);
   }
 
-  // Tomador: CPF da venda e, se houver cadastro, nome e endereco.
+  // Tomador: CPF ou CNPJ da venda e, se houver cadastro, nome (razao social) e endereco.
   const cpf = digits(sale.client_cpf);
   const tomador: Record<string, unknown> = {};
-  if (cpf.length === 11) {
-    tomador.cpf_tomador = cpf;
+  const documentField = cpf.length === 14 ? 'cnpj_tomador' : 'cpf_tomador';
+  if (cpf.length === 11 || cpf.length === 14) {
+    tomador[documentField] = cpf;
     const { data: customer } = await db
       .from('customers')
       .select('name, email, phone, cep, address, address_number, complement, district')
@@ -205,8 +206,8 @@ Deno.serve(async (request) => {
       .eq('cpf', cpf)
       .maybeSingle();
     tomador.razao_social_tomador = String(customer?.name ?? sale.client_name ?? '').slice(0, 150) || undefined;
-    // So o CPF (janela "CPF na nota?"): a NFS-e sai sem identificar o cliente, para nao correr risco de recusa.
-    if (!tomador.razao_social_tomador) delete tomador.cpf_tomador;
+    // So o numero (janela "CPF ou CNPJ na nota?"): a NFS-e sai sem identificar o cliente, para nao correr risco de recusa.
+    if (!tomador.razao_social_tomador) delete tomador[documentField];
     if (customer?.email) tomador.email_tomador = String(customer.email).slice(0, 80);
     const phone = digits(customer?.phone);
     if (phone.length >= 6) tomador.telefone_tomador = phone.slice(0, 20);

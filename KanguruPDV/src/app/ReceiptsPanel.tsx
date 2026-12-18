@@ -3,7 +3,7 @@ import { FileText, Printer, RotateCcw, Search, Send } from 'lucide-react';
 import { searchPosSales, type NfceStatus, type PosSaleSummary } from '../services/supabase/sales';
 import { getSaleServiceInvoices, type SaleFiscalKinds, type SaleServiceInvoice } from '../services/supabase/nfse';
 import { formatCpf } from './reservationVoucher';
-import { maskCpf } from './cpf';
+import { documentLabel, maskDocument } from './cpf';
 import { formatReceiptNumber } from './receiptPrint';
 
 // Reimpressao de cupons (2.8b): busca por data, numero (cupom ou NFC-e) ou CPF.
@@ -94,11 +94,11 @@ export function ReceiptsPanel({ nfceConfigured, busy, onReprint, onEmitNfce, onR
           <select value={mode} onChange={(event) => changeMode(event.target.value as SearchMode)}>
             <option value="date">Data</option>
             <option value="number">Número da nota</option>
-            <option value="cpf">CPF do cliente</option>
+            <option value="cpf">CPF ou CNPJ do cliente</option>
           </select>
         </label>
         <label>
-          {mode === 'date' ? 'Data da venda' : mode === 'number' ? 'Número do cupom ou da NFC-e' : 'CPF'}
+          {mode === 'date' ? 'Data da venda' : mode === 'number' ? 'Número do cupom ou da NFC-e' : 'CPF ou CNPJ'}
           {mode === 'date' ? (
             <input type="date" required value={value} max={todayValue()} onChange={(event) => setValue(event.target.value)} />
           ) : (
@@ -106,9 +106,9 @@ export function ReceiptsPanel({ nfceConfigured, busy, onReprint, onEmitNfce, onR
               required
               inputMode="numeric"
               autoFocus
-              placeholder={mode === 'cpf' ? '000.000.000-00' : 'Ex.: 12'}
+              placeholder={mode === 'cpf' ? 'CPF ou CNPJ' : 'Ex.: 12'}
               value={value}
-              onChange={(event) => setValue(mode === 'cpf' ? maskCpf(event.target.value) : event.target.value.replace(/\D/g, '').slice(0, 9))}
+              onChange={(event) => setValue(mode === 'cpf' ? maskDocument(event.target.value) : event.target.value.replace(/\D/g, '').slice(0, 9))}
             />
           )}
         </label>
@@ -137,7 +137,7 @@ export function ReceiptsPanel({ nfceConfigured, busy, onReprint, onEmitNfce, onR
                 <small>{date.toLocaleDateString('pt-BR')} {date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} | {currency.format(sale.grossAmount)}</small>
                 <small>
                   {sale.clientName ? sale.clientName : 'Consumidor'}
-                  {sale.clientCpf ? ` | CPF ${formatCpf(sale.clientCpf)}` : ''}
+                  {sale.clientCpf ? ` | ${documentLabel(sale.clientCpf)} ${formatCpf(sale.clientCpf)}` : ''}
                   {sale.sellerName ? ` | Vendedor: ${sale.sellerName}` : ''}
                 </small>
                 <span className="receipt-tags">
