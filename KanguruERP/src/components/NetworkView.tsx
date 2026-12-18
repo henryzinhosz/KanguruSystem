@@ -57,6 +57,7 @@ function totalsOf(rows: NetworkStoreMetrics[]): Totals {
   const cost = rows.reduce((sum, row) => sum + row.cost, 0);
   const fees = rows.reduce((sum, row) => sum + row.fees, 0);
   const expenses = rows.reduce((sum, row) => sum + row.expenses, 0);
+  const otherIncome = rows.reduce((sum, row) => sum + row.otherIncome, 0);
   const salesCount = rows.reduce((sum, row) => sum + row.salesCount, 0);
   return {
     revenue,
@@ -64,7 +65,7 @@ function totalsOf(rows: NetworkStoreMetrics[]): Totals {
     grossProfit: revenue - cost,
     fees,
     expenses,
-    operatingProfit: revenue - cost - fees - expenses,
+    operatingProfit: revenue - cost - fees - expenses + otherIncome,
     salesCount,
     ticket: salesCount > 0 ? revenue / salesCount : 0,
   };
@@ -275,7 +276,7 @@ function NetworkOverview() {
         row,
         revenue,
         grossProfit: revenue - row.cost,
-        operatingProfit: revenue - row.cost - row.fees - row.expenses,
+        operatingProfit: revenue - row.cost - row.fees - row.expenses + row.otherIncome,
         ticket: row.salesCount > 0 ? revenue / row.salesCount : 0,
         change: variation(revenue, prev ? prev.gross - prev.returned : 0),
       };
@@ -294,7 +295,7 @@ function NetworkOverview() {
   const cards: { label: string; value: string; change: number | null; hint?: string; icon: LucideIcon; tone: string; negative?: boolean }[] = [
     { label: 'Faturamento', value: formatMoney(totals.revenue), change: variation(totals.revenue, prevTotals.revenue), hint: 'Vendas concluídas menos devoluções', icon: DollarSign, tone: 'bg-blue-50 text-blue-600 border-blue-100/80' },
     { label: 'Lucro bruto', value: formatMoney(totals.grossProfit), change: variation(totals.grossProfit, prevTotals.grossProfit), hint: 'Faturamento menos custo das mercadorias', icon: TrendingUp, tone: 'bg-emerald-50 text-emerald-600 border-emerald-100/80', negative: totals.grossProfit < 0 },
-    { label: 'Lucro real', value: formatMoney(totals.operatingProfit), change: variation(totals.operatingProfit, prevTotals.operatingProfit), hint: 'Lucro bruto menos taxas de cartão e despesas lançadas', icon: Wallet, tone: 'bg-violet-50 text-violet-600 border-violet-100/80', negative: totals.operatingProfit < 0 },
+    { label: 'Lucro real', value: formatMoney(totals.operatingProfit), change: variation(totals.operatingProfit, prevTotals.operatingProfit), hint: 'Lucro bruto menos taxas de cartão e despesas lançadas, mais outras receitas (contas a receber)', icon: Wallet, tone: 'bg-violet-50 text-violet-600 border-violet-100/80', negative: totals.operatingProfit < 0 },
     { label: 'Ticket médio', value: formatMoney(totals.ticket), change: variation(totals.ticket, prevTotals.ticket), icon: ReceiptText, tone: 'bg-amber-50 text-amber-600 border-amber-100/80' },
     { label: 'Vendas', value: totals.salesCount.toLocaleString('pt-BR'), change: variation(totals.salesCount, prevTotals.salesCount), icon: ShoppingCart, tone: 'bg-sky-50 text-sky-600 border-sky-100/80' },
     { label: 'Margem bruta', value: totals.revenue > 0 ? `${((totals.grossProfit / totals.revenue) * 100).toFixed(1)}%` : '—', change: null, icon: Percent, tone: 'bg-slate-100 text-slate-600 border-slate-200' },

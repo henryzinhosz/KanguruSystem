@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { supabaseService, isTableMissingError } from './supabaseService';
 import { supabase } from './supabaseClient';
 import { getMyNetworkAccess } from './network';
+import { getMyCrmAttendant } from './crm';
 import { listOtherIncome } from './receivableTitles';
 import type { OtherIncome } from './finance';
 import { 
@@ -104,6 +105,27 @@ export function useErpStore() {
             setAuthProfileError(null);
             return;
           }
+          // Atendente do CRM (usuario e senha criados pelo dono): abre so o CRM.
+          const attendant = await getMyCrmAttendant();
+          if (attendant) {
+            if (!attendant.isActive) throw new Error('Seu acesso ao CRM foi desativado pelo dono da empresa.');
+            if (!attendant.tenantActive) throw new Error('A assinatura da empresa está bloqueada. Fale com o dono da loja.');
+            clearOperationalData();
+            const attendantUser: User = {
+              id: authUser.id,
+              name: attendant.name,
+              role: UserRole.CRM_ATTENDANT,
+              tenantId: attendant.tenantId,
+              unitId: attendant.unitId,
+              planCode: null,
+              subscriptionStatus: null,
+              storeIds: [attendant.unitId],
+            };
+            setCurrentUser(previous => previous && previous.id === attendantUser.id && previous.role === attendantUser.role
+              && previous.name === attendantUser.name && previous.unitId === attendantUser.unitId ? previous : attendantUser);
+            setAuthProfileError(null);
+            return;
+          }
           setAuthProfileError('Esta conta ainda não possui acesso ao ERP. Peça ao administrador para criar seu vínculo de usuário.');
           setCurrentUser(null);
           return;
@@ -165,7 +187,7 @@ export function useErpStore() {
 
   // Load all data from Supabase
   const loadAllFromSupabase = useCallback(async () => {
-    if (currentUser?.role === UserRole.SUPER_ADMIN || isNetworkRole(currentUser?.role)) {
+    if (currentUser?.role === UserRole.SUPER_ADMIN || isNetworkRole(currentUser?.role) || currentUser?.role === UserRole.CRM_ATTENDANT) {
       clearOperationalData();
       setSupabaseLoading(false);
       return false;
@@ -257,7 +279,7 @@ export function useErpStore() {
 
   // Load protected data after the Supabase login has established an authenticated session.
   useEffect(() => {
-    if (currentUser && currentUser.role !== UserRole.SUPER_ADMIN && !isNetworkRole(currentUser.role)) {
+    if (currentUser && currentUser.role !== UserRole.SUPER_ADMIN && !isNetworkRole(currentUser.role) && currentUser.role !== UserRole.CRM_ATTENDANT) {
       void loadAllFromSupabase();
     }
   }, [currentUser, loadAllFromSupabase]);

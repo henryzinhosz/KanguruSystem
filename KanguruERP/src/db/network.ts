@@ -58,6 +58,8 @@ export interface NetworkStoreMetrics {
   fees: number;
   expenses: number;
   services: number;
+  // Contas a receber: so a parte que e lucro (migration 20261220; antes dela vem 0).
+  otherIncome: number;
   salesMissingCost: number;
 }
 
@@ -101,6 +103,7 @@ export async function getNetworkStoreMetrics(from: Date, to: Date): Promise<Netw
     fees: Number(row.fees),
     expenses: Number(row.expenses),
     services: Number(row.services),
+    otherIncome: Number(row.otherIncome ?? 0),
     salesMissingCost: Number(row.salesMissingCost),
   }));
 }

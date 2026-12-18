@@ -203,9 +203,10 @@ function FinancialSection({ tenantId, unitId, from, to, reloadKey }: SectionProp
   const cost = sum(row => row.cost);
   const fees = sum(row => row.fees);
   const expenses = sum(row => row.expenses);
+  const otherIncome = sum(row => row.otherIncome);
   const salesCount = sum(row => row.salesCount);
   const grossProfit = revenue - cost;
-  const operating = grossProfit - fees - expenses;
+  const operating = grossProfit - fees - expenses + otherIncome;
   const paymentsTotal = financial.payments.reduce((total, row) => total + row.amount, 0);
   const expensesTotal = financial.expenses.reduce((total, row) => total + row.amount, 0);
   const daily = financial.daily.map(row => ({ ...row, label: `${row.day.slice(8, 10)}/${row.day.slice(5, 7)}` }));
@@ -219,7 +220,7 @@ function FinancialSection({ tenantId, unitId, from, to, reloadKey }: SectionProp
         <StatCard label="Margem bruta" value={pct(grossProfit, revenue)} icon={Percent} tone="bg-slate-100 text-slate-600 border-slate-200" />
         <StatCard label="Taxas de cartão" value={formatMoney(fees)} icon={CreditCard} tone="bg-amber-50 text-amber-600 border-amber-100/80" />
         <StatCard label="Despesas lançadas" value={formatMoney(expenses)} icon={Banknote} tone="bg-orange-50 text-orange-600 border-orange-100/80" />
-        <StatCard label="Lucro real" value={formatMoney(operating)} icon={Wallet} tone="bg-violet-50 text-violet-600 border-violet-100/80" negative={operating < 0} hint="Lucro bruto menos taxas e despesas" />
+        <StatCard label="Lucro real" value={formatMoney(operating)} icon={Wallet} tone="bg-violet-50 text-violet-600 border-violet-100/80" negative={operating < 0} hint={otherIncome ? `Lucro bruto menos taxas e despesas, mais ${formatMoney(otherIncome)} de outras receitas` : 'Lucro bruto menos taxas e despesas, mais outras receitas'} />
         <StatCard label="Ticket médio" value={formatMoney(salesCount > 0 ? revenue / salesCount : 0)} icon={ReceiptText} tone="bg-sky-50 text-sky-600 border-sky-100/80" />
       </div>
 
