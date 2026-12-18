@@ -2,6 +2,7 @@ import { FormEvent, useState } from 'react';
 import { Search, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { findPosWarranty, type PosWarrantyLine } from '../services/supabase/customers';
 import { formatCpf } from './reservationVoucher';
+import { documentLabel } from './cpf';
 import { findProductWarranty, warrantyEndDate, warrantyText } from '../services/supabase/warranties';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -72,7 +73,7 @@ export function WarrantyPanel() {
               <dl className="warranty-details">
                 <dt>Garantia até</dt><dd>{status.until ?? '—'}{status.until ? ` (${warrantyText(findProductWarranty({ sku: line.itemSku })?.days, line.warrantyMonths)})` : ''}</dd>
                 <dt>Data da compra</dt><dd>{new Date(line.saleDate).toLocaleDateString('pt-BR')}</dd>
-                <dt>Cliente</dt><dd>{line.customerName || 'Não informado'}{line.customerCpf ? ` · CPF ${formatCpf(line.customerCpf)}` : ''}</dd>
+                <dt>Cliente</dt><dd>{line.customerName || 'Não informado'}{line.customerCpf ? ` · ${documentLabel(line.customerCpf)} ${formatCpf(line.customerCpf)}` : ''}</dd>
                 <dt>Loja</dt><dd>{line.storeName}</dd>
                 <dt>Vendedor</dt><dd>{line.sellerName || '—'}</dd>
                 <dt>Documento</dt><dd>{line.invoiceNumber}</dd>

@@ -17,6 +17,7 @@ import type { PosStoreProfile } from '../services/supabase/terminal';
 import type { PosSaleReceipt } from '../services/supabase/sales';
 import logoUrl from '../assets/beb-games-logo.png';
 import { printReceiptDirect } from '../printing/directPrint';
+import { documentLabel, formatDocument } from './cpf';
 
 // Cupom da venda em bobina de 80 mm: DAV (Nao Fiscal, layout do cupom atual da rede) ou
 // DANFE NFC-e (venda com NFC-e autorizada). Imprime
@@ -39,11 +40,10 @@ const money = (value: number) => value.toLocaleString('pt-BR', { minimumFraction
 const escapeHtml = (value: string) =>
   value.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char] as string));
 
+// CPF ou CNPJ (cliente empresa); sem documento sai o CPF anonimo.
 function formatCpf(value: string | null): string {
   const digits = (value ?? '').replace(/\D/g, '');
-  return digits.length === 11
-    ? `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9)}`
-    : ANONYMOUS_CPF;
+  return digits.length === 11 || digits.length === 14 ? formatDocument(digits) : ANONYMOUS_CPF;
 }
 
 // "@bebgames", "bebgames" ou o link inteiro -> link do perfil.
@@ -141,7 +141,7 @@ function buildNfceHtml(receipt: PosSaleReceipt, store: PosStoreProfile | null, l
       ${via}<br><br>
       Protocolo de Autorização ${e(nfce.protocol ?? '')}<br>
       Data de Autorização ${authorized.toLocaleDateString('pt-BR')} ${authorized.toLocaleTimeString('pt-BR')}<br>
-      ${cpf.length === 11 ? `CONSUMIDOR CPF: ${formatCpf(cpf)}${receipt.clientName ? `<br>${e(receipt.clientName.toUpperCase())}` : ''}` : 'CONSUMIDOR NÃO IDENTIFICADO'}
+      ${cpf.length === 11 || cpf.length === 14 ? `CONSUMIDOR ${documentLabel(cpf)}: ${formatCpf(cpf)}${receipt.clientName ? `<br>${e(receipt.clientName.toUpperCase())}` : ''}` : 'CONSUMIDOR NÃO IDENTIFICADO'}
     </div>
   </div>
   <div class="taxes">*Tributos Totais Incidentes (Lei Federal 12.741/2012): R$ ${money(taxTotal)}</div>
@@ -271,7 +271,7 @@ export function buildHtml(receipt: PosSaleReceipt, store: PosStoreProfile | null
   <div class="block row"><span>Cupom : &nbsp;${formatReceiptNumber(receipt.receiptNumber)}</span><span>Data : ${issued.toLocaleDateString('pt-BR')}</span></div>
   ${receipt.sellerName ? `<div>Vendedor : &nbsp;${e(receipt.sellerName.toUpperCase())}</div>` : ''}
   <div class="block">${receipt.clientName ? e(receipt.clientName.toUpperCase()) : 'CONSUMIDOR'}</div>
-  <div>CPF : ${formatCpf(receipt.clientCpf)}</div>
+  <div>${documentLabel(receipt.clientCpf)} : ${formatCpf(receipt.clientCpf)}</div>
   ${qrDataUrl ? `<img class="qr" src="${qrDataUrl}" alt="">` : ''}
   <div class="footer">${RECEIPT_FOOTER}</div>
   <div class="issued">Emissão : &nbsp; ${issued.toLocaleDateString('pt-BR')} ${issued.toLocaleTimeString('pt-BR')}</div>

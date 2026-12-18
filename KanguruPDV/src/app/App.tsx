@@ -1,4 +1,4 @@
-﻿import { FormEvent, KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from 'react';
+import { FormEvent, KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from 'react';
 import { findProductWarranty, loadProductWarranties } from '../services/supabase/warranties';
 import { conditionLabel, findProductCondition, loadProductConditions } from '../services/supabase/productConditions';
 import { SUPPORT_EMAIL, SUPPORT_PHONE, formatSubscriptionDate, loadPosSubscription, readCachedSubscription, type PosSubscriptionState } from '../services/supabase/subscription';
@@ -23,7 +23,7 @@ import {
 import { terminalAuth } from '../services/supabase/auth';
 import ValueInput, { formatValueText, parseValueText } from './ValueInput';
 import { formatCpf, printReservationVoucher, type ReservationVoucherData } from './reservationVoucher';
-import { isValidCpf, maskCpf } from './cpf';
+import { documentLabel, isValidCpf, maskCpf } from './cpf';
 import { CustomerFormModal, CustomerPickerModal } from './CustomerModals';
 import { WarrantyPanel } from './WarrantyPanel';
 import type { PosCustomer } from '../services/supabase/customers';
@@ -1729,6 +1729,13 @@ export function App() {
 
   function fillReservationCustomer(customer: PosCustomer) {
     setReservationCustomerName(customer.name);
+    if (documentLabel(customer.cpf) === 'CNPJ') {
+      // Reserva ainda so aceita CPF (etapa 2 do CNPJ).
+      setReservationCustomerCpf('');
+      setReservationCustomerPhone(customer.phone);
+      setMessage('A reserva ainda precisa de CPF: este cliente é empresa (CNPJ). Digite o CPF do responsável.');
+      return;
+    }
     setReservationCustomerCpf(maskCpf(customer.cpf));
     setReservationCustomerPhone(customer.phone);
   }
@@ -3107,7 +3114,7 @@ export function App() {
                   <div className="sale-customer-selected">
                     <div>
                       <strong>{saleCustomer.name}</strong>
-                      <small>CPF {formatCpf(saleCustomer.cpf)} | {saleCustomer.phone}</small>
+                      <small>{documentLabel(saleCustomer.cpf)} {formatCpf(saleCustomer.cpf)} | {saleCustomer.phone}</small>
                     </div>
                     <div className="sale-customer-actions">
                       {!offlineNow && <button className="text-action" type="button" onClick={() => setCustomerHistoryOpen(true)}>Histórico</button>}

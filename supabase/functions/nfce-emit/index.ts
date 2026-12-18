@@ -333,8 +333,9 @@ Deno.serve(async (request) => {
     items: focusItems,
     formas_pagamento: focusPayments,
   };
-  if (clientCpf.length === 11) {
-    payload.cpf_destinatario = clientCpf;
+  // Cliente pessoa (CPF) ou empresa (CNPJ); os dois saem como nao contribuinte (indicador 9).
+  if (clientCpf.length === 11 || clientCpf.length === 14) {
+    payload[clientCpf.length === 14 ? 'cnpj_destinatario' : 'cpf_destinatario'] = clientCpf;
     if (sale.client_name) payload.nome_destinatario = String(sale.client_name).slice(0, 60);
   }
 

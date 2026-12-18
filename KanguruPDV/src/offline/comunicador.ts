@@ -102,6 +102,8 @@ function buildPayload(sale: OfflineSalePayload, snapshot: OfflineSnapshot): { pa
       items,
       formas_pagamento: payments,
       ...(cpf.length === 11 ? { cpf_destinatario: cpf, ...(sale.clientName ? { nome_destinatario: sale.clientName.slice(0, 60) } : {}) } : {}),
+      // Cliente empresa (CNPJ): sai como nao contribuinte (indicador 9), igual ao CPF.
+      ...(cpf.length === 14 ? { cnpj_destinatario: cpf, ...(sale.clientName ? { nome_destinatario: sale.clientName.slice(0, 60) } : {}) } : {}),
     },
   };
 }

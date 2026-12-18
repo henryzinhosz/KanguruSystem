@@ -59,12 +59,16 @@ export function ReturnModal({ saleId, loadStore, onClose, onDone }: ReturnModalP
   const [error, setError] = useState<string | null>(null);
   const [needsAddress, setNeedsAddress] = useState(false);
   const [customerForm, setCustomerForm] = useState<{ customer: PosCustomer | null } | null>(null);
+  // Venda feita no CNPJ (empresa): a devolucao ainda pede o CPF do responsavel (etapa 2 do CNPJ).
+  const [companySale, setCompanySale] = useState(false);
 
   useEffect(() => {
     getSaleReturnable(saleId)
       .then((found) => {
         setSale(found);
-        if (found?.clientCpf) setCpf(maskCpf(found.clientCpf));
+        const saleDocument = (found?.clientCpf ?? '').replace(/\D/g, '');
+        if (saleDocument.length === 11) setCpf(maskCpf(saleDocument));
+        if (saleDocument.length === 14) setCompanySale(true);
         if (found && found.fiscalStatus === 'AUTORIZADA' && !found.customerAddressComplete) setNeedsAddress(true);
       })
       .catch(() => setError('Não foi possível carregar a venda.'));
@@ -252,6 +256,7 @@ export function ReturnModal({ saleId, loadStore, onClose, onDone }: ReturnModalP
           CPF do cliente{needsCustomer ? '' : ' (opcional)'}
           <input inputMode="numeric" placeholder="000.000.000-00" value={cpf} onChange={(event) => setCpf(maskCpf(event.target.value))} />
           {cpfDigits.length === 11 && !isValidCpf(cpf) && <small className="field-error">CPF inválido.</small>}
+          {companySale && <small className="field-hint">Esta venda foi feita no CNPJ da empresa. Vale-troca, troca e devolução com nota ainda pedem o CPF do responsável.</small>}
         </label>
         {needsAddress && (
           <button className="customer-pick" type="button" onClick={() => void openCustomerForm()} disabled={busy || cpfDigits.length !== 11}>
@@ -287,7 +292,7 @@ export function ReturnModal({ saleId, loadStore, onClose, onDone }: ReturnModalP
           initialCpf={cpfDigits}
           onSaved={(customer) => {
             setCustomerForm(null);
-            setCpf(maskCpf(customer.cpf));
+            if (customer.cpf.replace(/\D/g, '').length === 11) setCpf(maskCpf(customer.cpf));
             setNeedsAddress(!(customer.address && customer.addressNumber && customer.district && customer.city && customer.state && customer.cep));
             setError(null);
           }}
