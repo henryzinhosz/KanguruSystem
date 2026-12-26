@@ -1,7 +1,7 @@
 import { supabase } from './supabaseClient';
 
 // Cotacao de moedas (desenho aprovado em 2026-12-04). Dados reais da AwesomeAPI (gratis, sem
-// chave): https://economia.awesomeapi.com.br. Dolar Paraguai e digitado (nao ha fonte aberta).
+// chave): https://economia.awesomeapi.com.br. Dolar Paraguai: automatico (fetchParaguayDollar).
 
 const API = 'https://economia.awesomeapi.com.br/json';
 
@@ -78,6 +78,33 @@ export async function fetchHistory(code: CurrencyCode, days: number): Promise<Hi
     if (!byDay.has(key)) byDay.set(key, { date: key, bid: num(row.bid), high: num(row.high), low: num(row.low) });
   });
   return Array.from(byDay.values()).sort((a, b) => a.date.localeCompare(b.date));
+}
+
+// Dolar do Paraguai: lido do Compras Paraguai pela Edge Function paraguay-dollar (migration
+// 20261223), no maximo a cada 30 min; a mesma cotacao para todas as franquias.
+export interface ParaguayDollar {
+  value: number | null;
+  variation: number | null;
+  sourceAt: string | null;   // horario da cotacao no site
+  fetchedAt: string | null;  // quando o sistema leu o site
+  history: Array<{ date: string; value: number }>;
+  stale: boolean;            // sem leitura boa ha mais de 3 h (site fora do ar ou mudou)
+  error: string | null;
+}
+
+export async function fetchParaguayDollar(): Promise<ParaguayDollar> {
+  const { data, error } = await supabase.functions.invoke('paraguay-dollar', { body: {} });
+  if (error) throw new Error('Dólar do Paraguai indisponível agora.');
+  const raw = (data ?? {}) as Partial<ParaguayDollar>;
+  return {
+    value: raw.value != null ? Number(raw.value) : null,
+    variation: raw.variation != null ? Number(raw.variation) : null,
+    sourceAt: raw.sourceAt ?? null,
+    fetchedAt: raw.fetchedAt ?? null,
+    history: (raw.history ?? []).map(item => ({ date: item.date, value: Number(item.value) })),
+    stale: Boolean(raw.stale),
+    error: raw.error ?? null,
+  };
 }
 
 export async function getCurrencySettings(): Promise<CurrencySettings> {

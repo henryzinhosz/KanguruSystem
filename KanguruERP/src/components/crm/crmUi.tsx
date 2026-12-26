@@ -50,6 +50,9 @@ export function Card({ title, value, hint, tone = 'slate' }: { title: string; va
 
 // Se uma tela do CRM quebrar, mostra o aviso no lugar dela (a barra com "Voltar ao ERP" continua).
 export class CrmErrorBoundary extends React.Component<{ resetKey: string; children: React.ReactNode }, { message: string | null }> {
+  // O projeto nao tem @types/react: declara o que a classe usa.
+  declare props: { resetKey: string; children: React.ReactNode };
+  declare setState: (state: { message: string | null }) => void;
   state = { message: null as string | null };
   static getDerivedStateFromError(error: unknown) {
     return { message: error instanceof Error ? error.message : String(error) };

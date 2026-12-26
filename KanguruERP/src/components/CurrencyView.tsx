@@ -7,6 +7,7 @@ import {
   CURRENCY_LABELS,
   DEFAULT_CURRENCY_SETTINGS,
   fetchHistory,
+  fetchParaguayDollar,
   fetchQuotes,
   formatPct,
   formatRate,
@@ -15,11 +16,12 @@ import {
   type CurrencyCode,
   type CurrencySettings,
   type HistoryPoint,
+  type ParaguayDollar,
   type Quote,
 } from '../db/currency';
 
 // Cotacao de moedas (desenho aprovado em 2026-12-04): cotacoes reais (AwesomeAPI) com maxima e
-// minima do dia, dolar no cartao (turismo + IOF), dolar Paraguai digitado, dolar da loja (com a
+// minima do dia, dolar no cartao (turismo + IOF), dolar Paraguai automatico (Compras Paraguai), dolar da loja (com a
 // margem da empresa), simulador, grafico 7 dias / 30 dias / 1 ano e "Copiar resumo" para WhatsApp.
 
 type Range = 7 | 30 | 365;
@@ -39,6 +41,24 @@ export default function CurrencyView({ currentUser }: { currentUser: User }) {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
+  const [paraguay, setParaguay] = useState<ParaguayDollar | null>(null);
+  const [paraguayError, setParaguayError] = useState('');
+
+  const loadParaguay = useCallback(async () => {
+    try {
+      setParaguay(await fetchParaguayDollar());
+      setParaguayError('');
+    } catch (loadError) {
+      setParaguayError(errorText(loadError));
+    }
+  }, []);
+
+  // O servidor so le o site a cada 30 min; aqui pergunta a cada 10 min.
+  useEffect(() => {
+    void loadParaguay();
+    const timer = window.setInterval(() => void loadParaguay(), 600_000);
+    return () => window.clearInterval(timer);
+  }, [loadParaguay]);
 
   const loadQuotes = useCallback(async () => {
     setLoading(true);
@@ -74,8 +94,8 @@ export default function CurrencyView({ currentUser }: { currentUser: User }) {
       PARAGUAI: paraguay ?? 0,
       LOJA: commercial ? commercial.ask + settings.marginBrl : 0,
     });
-    return { USD: build(usd, usdT, settings.paraguayRate), EUR: build(eur, eurT, null) };
-  }, [usd, usdT, eur, eurT, settings]);
+    return { USD: build(usd, usdT, paraguay?.value ?? null), EUR: build(eur, eurT, null) };
+  }, [usd, usdT, eur, eurT, settings, paraguay]);
 
   const updatedAt = usd?.updatedAt ? new Date(usd.updatedAt.replace(' ', 'T')).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
 
@@ -111,7 +131,7 @@ export default function CurrencyView({ currentUser }: { currentUser: User }) {
         </div>
         <div className="flex gap-2">
           <button type="button" onClick={() => void copySummary()} className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 font-bold text-emerald-700 hover:bg-emerald-100"><Copy className="w-4 h-4" />Copiar resumo</button>
-          <button type="button" onClick={() => void loadQuotes()} disabled={loading} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"><RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />Atualizar</button>
+          <button type="button" onClick={() => { void loadQuotes(); void loadParaguay(); }} disabled={loading} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"><RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />Atualizar</button>
         </div>
       </div>
 
@@ -152,14 +172,7 @@ export default function CurrencyView({ currentUser }: { currentUser: User }) {
           <p className="mt-1 text-xl font-black font-mono text-slate-900">{rates.USD.CARTAO ? formatRate(rates.USD.CARTAO) : '—'}</p>
           <p className="text-[11px] text-slate-500">Turismo + IOF de {settings.cardIof.toLocaleString('pt-BR')}% (compra internacional no cartão). Euro: {rates.EUR.CARTAO ? formatRate(rates.EUR.CARTAO) : '—'}</p>
         </div>
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
-          <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider flex items-center gap-1">Dólar Paraguai</p>
-          <p className="mt-1 text-xl font-black font-mono text-slate-900">{settings.paraguayRate ? formatRate(settings.paraguayRate) : 'não informado'}</p>
-          <p className="text-[11px] text-slate-500">
-            Digitado {settings.paraguayUpdatedAt ? `em ${new Date(settings.paraguayUpdatedAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}` : 'pelo dono'}.{' '}
-            <a href="https://www.comprasparaguai.com.br/" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 font-bold text-blue-600 hover:underline">Ver no Compras Paraguai<ExternalLink className="w-3 h-3" /></a>
-          </p>
-        </div>
+        <ParaguayCard data={paraguay} error={paraguayError} />
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
           <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider flex items-center gap-1"><Store className="w-3.5 h-3.5" />Dólar da loja</p>
           <p className="mt-1 text-xl font-black font-mono text-slate-900">{rates.USD.LOJA ? formatRate(rates.USD.LOJA) : '—'}</p>
@@ -169,7 +182,7 @@ export default function CurrencyView({ currentUser }: { currentUser: User }) {
 
       <div className="grid gap-4 xl:grid-cols-2">
         <Simulator rates={rates} />
-        <HistoryChart />
+        <HistoryChart paraguayHistory={paraguay?.history ?? []} />
       </div>
 
       {isOwner && <SettingsCard settings={settings} onSaved={next => { setSettings(next); setMessage('Ajustes da cotação salvos.'); }} onError={setError} />}
@@ -245,7 +258,7 @@ function Simulator({ rates }: { rates: Record<'USD' | 'EUR', Record<RateKey, num
         )}
       </div>
       <div className="rounded-lg bg-slate-50 border border-slate-200 p-3 space-y-1">
-        {rate <= 0 ? <p className="text-amber-700">Cotação {rateKey === 'PARAGUAI' ? 'do Paraguai não informada (o dono digita abaixo)' : 'indisponível agora'}.</p> : direction === 'TO_BRL' ? (
+        {rate <= 0 ? <p className="text-amber-700">Cotação {rateKey === 'PARAGUAI' ? 'do Paraguai' : ''} indisponível agora.</p> : direction === 'TO_BRL' ? (
           <>
             <p className="flex justify-between"><span className="text-slate-500">Cotação {iof ? `com ${iof.toLocaleString('pt-BR')}%` : ''}</span><b className="font-mono">{formatRate(effective)}</b></p>
             <p className="flex justify-between"><span className="text-slate-500">Custo em reais{freight ? ' (com frete)' : ''}</span><b className="font-mono text-slate-900">{money(cost)}</b></p>
@@ -262,8 +275,37 @@ function Simulator({ rates }: { rates: Record<'USD' | 'EUR', Record<RateKey, num
   );
 }
 
-function HistoryChart() {
-  const [code, setCode] = useState<CurrencyCode>('USD-BRL');
+function ParaguayCard({ data, error }: { data: ParaguayDollar | null; error: string }) {
+  const value = data?.value ?? null;
+  const variation = data?.variation ?? 0;
+  const when = data?.sourceAt || data?.fetchedAt;
+  const whenText = when ? new Date(when).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+  return (
+    <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
+      <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider flex items-center gap-1">Dólar Paraguai</p>
+      <div className="mt-1 flex items-end justify-between gap-2">
+        <p className="text-xl font-black font-mono text-slate-900">{value ? formatRate(value) : (data || error ? 'indisponível' : 'Carregando...')}</p>
+        {value != null && data?.variation != null && (
+          <span className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 font-mono font-bold ${variation >= 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>
+            {variation >= 0 ? <ArrowUpRight className="w-3.5 h-3.5" /> : <ArrowDownRight className="w-3.5 h-3.5" />}{formatPct(variation)}
+          </span>
+        )}
+      </div>
+      <p className="text-[11px] text-slate-500">
+        Automático{whenText ? `, atualizado em ${whenText}` : ''}. Fonte:{' '}
+        <a href="https://www.comprasparaguai.com.br/" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 font-bold text-blue-600 hover:underline">Compras Paraguai<ExternalLink className="w-3 h-3" /></a>
+      </p>
+      {(error || (data?.stale && value != null)) && (
+        <p className="mt-1 text-[11px] font-semibold text-amber-700">{error || 'Valor desatualizado: o site não respondeu na última leitura.'}</p>
+      )}
+    </div>
+  );
+}
+
+type ChartCode = CurrencyCode | 'PY';
+
+function HistoryChart({ paraguayHistory }: { paraguayHistory: Array<{ date: string; value: number }> }) {
+  const [code, setCode] = useState<ChartCode>('USD-BRL');
   const [range, setRange] = useState<Range>(30);
   const [points, setPoints] = useState<HistoryPoint[]>([]);
   const [error, setError] = useState('');
@@ -271,16 +313,23 @@ function HistoryChart() {
   useEffect(() => {
     let alive = true;
     setError('');
+    const from = new Date(Date.now() - range * 86400000);
+    const fromKey = `${from.getFullYear()}-${String(from.getMonth() + 1).padStart(2, '0')}-${String(from.getDate()).padStart(2, '0')}`;
+    if (code === 'PY') {
+      // Historico que o proprio Compras Paraguai mostra (1 ano).
+      const rows = paraguayHistory.map(item => ({ date: item.date, bid: item.value, high: item.value, low: item.value }));
+      setPoints(rows.filter(row => row.date >= fromKey));
+      if (!rows.length) setError('Histórico do Paraguai ainda não carregado.');
+      return () => { alive = false; };
+    }
     fetchHistory(code, range === 365 ? 360 : range + 5)
       .then(rows => {
         if (!alive) return;
-        const from = new Date(Date.now() - range * 86400000);
-        const fromKey = `${from.getFullYear()}-${String(from.getMonth() + 1).padStart(2, '0')}-${String(from.getDate()).padStart(2, '0')}`;
         setPoints(rows.filter(row => row.date >= fromKey));
       })
       .catch(loadError => { if (alive) setError(errorText(loadError)); });
     return () => { alive = false; };
-  }, [code, range]);
+  }, [code, range, paraguayHistory]);
 
   const values = points.map(point => point.bid);
   const min = values.length ? Math.min(...values) : 0;
@@ -294,8 +343,9 @@ function HistoryChart() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-1.5"><LineChartIcon className="w-4 h-4 text-blue-600" />Histórico</h3>
         <div className="flex flex-wrap gap-2">
-          <select value={code} onChange={event => setCode(event.target.value as CurrencyCode)} className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5">
+          <select value={code} onChange={event => setCode(event.target.value as ChartCode)} className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5">
             {(Object.keys(CURRENCY_LABELS) as CurrencyCode[]).map(item => <option key={item} value={item}>{CURRENCY_LABELS[item].short}</option>)}
+            <option value="PY">Dólar Paraguai</option>
           </select>
           <div className="inline-flex rounded-lg border border-slate-200 overflow-hidden">
             {([7, 30, 365] as Range[]).map(item => (
@@ -316,7 +366,7 @@ function HistoryChart() {
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                 <XAxis dataKey="date" tickFormatter={shortDate} tick={{ fontSize: 10 }} minTickGap={20} />
                 <YAxis domain={['auto', 'auto']} tick={{ fontSize: 10 }} width={48} tickFormatter={(value: number) => value.toFixed(2)} />
-                <Tooltip formatter={(value: number) => [formatRate(value), 'Compra']} labelFormatter={(label: string) => label.split('-').reverse().join('/')} />
+                <Tooltip formatter={(value: number) => [formatRate(value), code === 'PY' ? 'Paraguai' : 'Compra']} labelFormatter={(label: string) => label.split('-').reverse().join('/')} />
                 <Line type="monotone" dataKey="bid" stroke="#2563eb" strokeWidth={2} dot={false} isAnimationActive={false} />
               </LineChart>
             </ResponsiveContainer>
@@ -328,13 +378,11 @@ function HistoryChart() {
 }
 
 function SettingsCard({ settings, onSaved, onError }: { settings: CurrencySettings; onSaved: (next: CurrencySettings) => void; onError: (text: string) => void }) {
-  const [paraguay, setParaguay] = useState<number | null>(settings.paraguayRate);
   const [marginBrl, setMarginBrl] = useState<number | null>(settings.marginBrl || null);
   const [cardIof, setCardIof] = useState<number | null>(settings.cardIof);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    setParaguay(settings.paraguayRate);
     setMarginBrl(settings.marginBrl || null);
     setCardIof(settings.cardIof);
   }, [settings]);
@@ -342,7 +390,7 @@ function SettingsCard({ settings, onSaved, onError }: { settings: CurrencySettin
   const save = async () => {
     setSaving(true);
     try {
-      onSaved(await saveCurrencySettings({ ...settings, paraguayRate: paraguay && paraguay > 0 ? paraguay : null, marginBrl: marginBrl ?? 0, cardIof: cardIof ?? 0 }));
+      onSaved(await saveCurrencySettings({ ...settings, marginBrl: marginBrl ?? 0, cardIof: cardIof ?? 0 }));
     } catch (saveError) {
       onError(`Não foi possível salvar: ${errorText(saveError)}`);
     } finally {
@@ -353,12 +401,7 @@ function SettingsCard({ settings, onSaved, onError }: { settings: CurrencySettin
   return (
     <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs space-y-3">
       <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-1.5"><Settings2 className="w-4 h-4 text-blue-600" />Ajustes da empresa (só o dono)</h3>
-      <div className="grid gap-3 sm:grid-cols-3">
-        <label className="block space-y-1">
-          <span className="font-bold text-slate-700">Dólar Paraguai (R$)</span>
-          <ValueInput value={paraguay} onValueChange={setParaguay} decimals={4} placeholder="Ex.: 5,4500" className={`${inputClass} font-mono`} />
-          <span className="text-[10px] text-slate-400">Copie do Compras Paraguai. Vazio = não mostra.</span>
-        </label>
+      <div className="grid gap-3 sm:grid-cols-2">
         <label className="block space-y-1">
           <span className="font-bold text-slate-700">Margem por dólar (R$)</span>
           <ValueInput value={marginBrl} onValueChange={setMarginBrl} decimals={4} placeholder="0,10" className={`${inputClass} font-mono`} />
