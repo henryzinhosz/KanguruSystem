@@ -44,7 +44,7 @@ export default function CrmHome({ data, actions, onGo }: { data: CrmData; action
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-xl font-bold text-slate-800">Olá, {data.boot.me.name.split(' ')[0]}</h1>
+          <h1 className="text-xl font-bold text-slate-800">{data.boot.me.name ? `Olá, ${data.boot.me.name.split(' ')[0]}` : 'Olá!'}</h1>
           <p className="text-sm text-slate-500">{actionCount ? `${actionCount} ${actionCount === 1 ? 'coisa precisa' : 'coisas precisam'} de ação hoje.` : 'Nada atrasado. Bom trabalho!'}</p>
         </div>
         <div className="flex gap-2">

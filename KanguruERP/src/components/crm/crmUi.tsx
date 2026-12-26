@@ -48,6 +48,30 @@ export function Card({ title, value, hint, tone = 'slate' }: { title: string; va
   );
 }
 
+// Se uma tela do CRM quebrar, mostra o aviso no lugar dela (a barra com "Voltar ao ERP" continua).
+export class CrmErrorBoundary extends React.Component<{ resetKey: string; children: React.ReactNode }, { message: string | null }> {
+  state = { message: null as string | null };
+  static getDerivedStateFromError(error: unknown) {
+    return { message: error instanceof Error ? error.message : String(error) };
+  }
+  componentDidCatch(error: unknown) {
+    console.error('Erro na tela do CRM', error);
+  }
+  componentDidUpdate(previous: { resetKey: string }) {
+    if (previous.resetKey !== this.props.resetKey && this.state.message) this.setState({ message: null });
+  }
+  render() {
+    if (!this.state.message) return this.props.children;
+    return (
+      <div className="mx-auto mt-10 max-w-lg rounded-2xl border border-rose-200 bg-rose-50 p-6 text-center">
+        <p className="text-base font-bold text-rose-700">Esta tela do CRM teve um erro.</p>
+        <p className="mt-2 text-sm text-rose-600">Tente outra seção ou clique em Atualizar. Se continuar, mande um print desta mensagem.</p>
+        <p className="mt-3 break-words font-mono text-xs text-rose-500">{this.state.message}</p>
+      </div>
+    );
+  }
+}
+
 export const errorText = (error: unknown) => (error instanceof Error ? error.message : 'Não foi possível concluir.');
 
 export const formatDate = (iso: string | null | undefined) =>

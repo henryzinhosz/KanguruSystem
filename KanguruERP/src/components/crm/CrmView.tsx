@@ -13,7 +13,7 @@ import CrmReports from './CrmReports';
 import CrmSettings from './CrmSettings';
 import CrmContactDrawer from './CrmContactDrawer';
 import CrmDealModal from './CrmDealModal';
-import { errorText } from './crmUi';
+import { CrmErrorBoundary, errorText } from './crmUi';
 
 // CRM em tela cheia (igual a Agencia). Dono e gerente com a area "CRM" entram pelo menu do ERP
 // e voltam com "Voltar ao ERP"; o atendente entra direto aqui pelo login dele e so tem "Sair".
@@ -132,7 +132,7 @@ export default function CrmView({ currentUser, onExit, onLogout }: Props) {
           </select>
         )}
         {stores.length === 1 && <span className="text-sm text-slate-400">{stores[0].name}</span>}
-        <span className="ml-auto text-sm text-slate-300">{data?.boot.me.name ?? currentUser.name}</span>
+        <span className="ml-auto text-sm text-slate-300">{data?.boot.me.name || currentUser.name}</span>
         <button type="button" onClick={() => { setLoading(true); void reload(); }} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white" title="Atualizar">
           <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
         </button>
@@ -168,7 +168,7 @@ export default function CrmView({ currentUser, onExit, onLogout }: Props) {
           )}
           {!data && loading && !noAccess && <p className="mt-10 text-center text-sm text-slate-500">Carregando o CRM...</p>}
           {filtered && (
-            <>
+            <CrmErrorBoundary resetKey={section}>
               {section === 'inicio' && <CrmHome data={filtered} actions={actions} onGo={setSection} />}
               {section === 'funis' && <CrmBoard data={filtered} actions={actions} />}
               {section === 'clientes' && <CrmContacts data={filtered} actions={actions} defaultUnitId={storeFilter || stores[0]?.unitId || ''} />}
@@ -176,7 +176,7 @@ export default function CrmView({ currentUser, onExit, onLogout }: Props) {
               {section === 'relatorios' && <CrmReports data={filtered} />}
               {section === 'configuracoes' && canManage && <CrmSettings data={data!} actions={actions} />}
               {(section === 'conversas' || section === 'relacionamento') && <ComingSoon section={section} />}
-            </>
+            </CrmErrorBoundary>
           )}
         </main>
       </div>
