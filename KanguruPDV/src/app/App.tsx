@@ -23,7 +23,7 @@ import {
 import { terminalAuth } from '../services/supabase/auth';
 import ValueInput, { formatValueText, parseValueText } from './ValueInput';
 import { formatCpf, printReservationVoucher, type ReservationVoucherData } from './reservationVoucher';
-import { documentLabel, isValidCpf, maskCpf } from './cpf';
+import { documentLabel, isDocumentComplete, isValidDocument, maskDocument } from './cpf';
 import { CustomerFormModal, CustomerPickerModal } from './CustomerModals';
 import { WarrantyPanel } from './WarrantyPanel';
 import type { PosCustomer } from '../services/supabase/customers';
@@ -238,7 +238,7 @@ function errorMessage(error: unknown): string {
     return 'A soma das formas de pagamento não confere com o total da venda.';
   }
   if (message.includes('Customer CPF is required')) {
-    return 'Informe um CPF válido do cliente para registrar a reserva.';
+    return 'Informe um CPF ou CNPJ válido do cliente para registrar a reserva.';
   }
   if (message.includes('Insufficient physical stock for reserved product') || /Product .+ was not found in inventory/.test(message)) {
     return 'O produto desta reserva ainda não chegou no estoque da loja. Dê entrada no estoque antes de entregar.';
@@ -1729,14 +1729,7 @@ export function App() {
 
   function fillReservationCustomer(customer: PosCustomer) {
     setReservationCustomerName(customer.name);
-    if (documentLabel(customer.cpf) === 'CNPJ') {
-      // Reserva ainda so aceita CPF (etapa 2 do CNPJ).
-      setReservationCustomerCpf('');
-      setReservationCustomerPhone(customer.phone);
-      setMessage('A reserva ainda precisa de CPF: este cliente é empresa (CNPJ). Digite o CPF do responsável.');
-      return;
-    }
-    setReservationCustomerCpf(maskCpf(customer.cpf));
+    setReservationCustomerCpf(maskDocument(customer.cpf));
     setReservationCustomerPhone(customer.phone);
   }
 
@@ -1747,8 +1740,8 @@ export function App() {
       setMessage('Informe o código do vendedor que está fazendo a reserva.');
       return;
     }
-    if (!isValidCpf(reservationCustomerCpf)) {
-      setMessage('Informe um CPF válido do cliente para registrar a reserva.');
+    if (!isValidDocument(reservationCustomerCpf)) {
+      setMessage('Informe um CPF ou CNPJ válido do cliente para registrar a reserva.');
       return;
     }
     setBusy(true);
@@ -3067,7 +3060,7 @@ export function App() {
                   customerName={reservationCustomerName}
                   customerPhone={reservationCustomerPhone}
                   customerCpf={reservationCustomerCpf}
-                  onCustomerCpf={(value) => setReservationCustomerCpf(maskCpf(value))}
+                  onCustomerCpf={(value) => setReservationCustomerCpf(maskDocument(value))}
                   hasBackorder={cartHasBackorder}
                   expiresOn={reservationExpiresOn}
                   deposit={reservationDeposit}
@@ -3099,7 +3092,7 @@ export function App() {
                   className="primary-action finish-button"
                   type="submit"
                   form="new-reservation-form"
-                  disabled={busy || cart.length === 0 || reservationDepositAmount > grossAmount || !reservationSeller || !isValidCpf(reservationCustomerCpf)}
+                  disabled={busy || cart.length === 0 || reservationDepositAmount > grossAmount || !reservationSeller || !isValidDocument(reservationCustomerCpf)}
                 >
                   <ClipboardList size={20} />
                   {busy ? 'Registrando...' : 'Confirmar reserva'}
@@ -3337,8 +3330,8 @@ function ReservationFields({
   onPaymentMethod,
 }: ReservationFieldsProps) {
   const depositAmount = valueAsNumber(deposit);
-  const cpfComplete = customerCpf.replace(/\D/g, '').length === 11;
-  const cpfValid = isValidCpf(customerCpf);
+  const cpfComplete = isDocumentComplete(customerCpf);
+  const cpfValid = isValidDocument(customerCpf);
   return (
     <>
       <p className="modal-copy">
@@ -3355,9 +3348,9 @@ function ReservationFields({
         <input required maxLength={160} value={customerName} onChange={(event) => onCustomerName(event.target.value)} />
       </label>
       <label>
-        CPF do cliente
-        <input required inputMode="numeric" placeholder="000.000.000-00" value={customerCpf} onChange={(event) => onCustomerCpf(event.target.value)} />
-        {cpfComplete && !cpfValid && <small className="field-error">CPF inválido. Confira os números.</small>}
+        CPF ou CNPJ do cliente
+        <input required inputMode="numeric" placeholder="CPF ou CNPJ" value={customerCpf} onChange={(event) => onCustomerCpf(event.target.value)} />
+        {cpfComplete && !cpfValid && <small className="field-error">{documentLabel(customerCpf)} inválido. Confira os números.</small>}
       </label>
       <label>
         Telefone (opcional)

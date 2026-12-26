@@ -1,6 +1,6 @@
 import type { PosStoreProfile } from '../services/supabase/terminal';
 import logoUrl from '../assets/beb-games-logo.png';
-import { formatDocument } from './cpf';
+import { documentLabel, formatDocument } from './cpf';
 
 // Voucher de reserva em uma folha A4, no layout do voucher em papel da rede: em cima
 // a via da loja (controle da reserva, com assinatura do cliente) e, depois da linha
@@ -119,14 +119,14 @@ function buildHtml(data: ReservationVoucherData, store: PosStoreProfile | null, 
     ['card', 'Forma de pagamento', e(payment.method)],
     ['calendar', 'Data de compra', formatDate(data.createdAt)],
     ['calendar', 'Data de retirada prevista', formatDate(data.expiresAt)],
-    ['id', 'CPF do cliente', e(formatCpf(data.customerCpf))],
+    ['id', `${documentLabel(data.customerCpf)} do cliente`, e(formatCpf(data.customerCpf))],
     ['phone', 'Telefone do cliente', e(data.customerPhone || '—')],
   ];
   const stubPairs: [string, string][][] = [
     [['Nome do cliente', e(data.customerName)], ['Produto', e(product)]],
     [['Valor', e(payment.value)], ['Forma de pagamento', e(payment.method)]],
     [['Data de compra', formatDate(data.createdAt)], ['Data de retirada prevista', formatDate(data.expiresAt)]],
-    [['CPF do cliente', e(formatCpf(data.customerCpf))], ['Telefone do cliente', e(data.customerPhone || '—')]],
+    [[`${documentLabel(data.customerCpf)} do cliente`, e(formatCpf(data.customerCpf))], ['Telefone do cliente', e(data.customerPhone || '—')]],
   ];
 
   return `<!doctype html>

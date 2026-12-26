@@ -251,7 +251,8 @@ Deno.serve(async (request) => {
     presenca_comprador: '1',
     modalidade_frete: '9',
     nome_destinatario: String(customer.name).slice(0, 60),
-    cpf_destinatario: customer.cpf,
+    // Cliente empresa (CNPJ, 14 digitos) vai como cnpj_destinatario (migration 20261224).
+    [String(customer.cpf).length === 14 ? 'cnpj_destinatario' : 'cpf_destinatario']: customer.cpf,
     indicador_inscricao_estadual_destinatario: '9',
     logradouro_destinatario: customer.address,
     numero_destinatario: customer.address_number,

@@ -1,6 +1,7 @@
 import type { PosStoreProfile } from '../services/supabase/terminal';
 import type { SaleReturnReceipt } from '../services/supabase/returns';
 import { formatReceiptNumber, printHtmlDocument } from './receiptPrint';
+import { documentLabel, formatDocument } from './cpf';
 
 // Comprovante de troca/devolucao em 80 mm (via do cliente, com assinatura).
 
@@ -11,7 +12,7 @@ const escapeHtml = (value: string) =>
 
 const REFUND_LABELS: Record<string, string> = {
   TROCA: 'TROCA (crédito usado na nova compra)',
-  VALE: 'VALE-TROCA no CPF do cliente',
+  VALE: 'VALE-TROCA no CPF/CNPJ do cliente',
   DINHEIRO: 'DEVOLUÇÃO EM DINHEIRO',
   PIX: 'DEVOLUÇÃO POR PIX',
   CREDITO: 'ESTORNO NO CARTÃO DE CRÉDITO',
@@ -20,7 +21,7 @@ const REFUND_LABELS: Record<string, string> = {
 
 function formatCpf(value: string | null): string {
   const digits = (value ?? '').replace(/\D/g, '');
-  return digits.length === 11 ? `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9)}` : '-';
+  return digits.length === 11 || digits.length === 14 ? formatDocument(digits) : '-';
 }
 
 export function buildReturnReceiptHtml(data: SaleReturnReceipt, store: PosStoreProfile | null): string {
@@ -57,7 +58,7 @@ export function buildReturnReceiptHtml(data: SaleReturnReceipt, store: PosStoreP
   <div class="row"><span>Nº ${String(data.returnNumber).padStart(5, '0')}</span><span>${created.toLocaleDateString('pt-BR')} ${created.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span></div>
   <div>Venda: cupom ${formatReceiptNumber(data.saleReceiptNumber)} de ${saleDate.toLocaleDateString('pt-BR')}</div>
   <div>Cliente: ${e((data.customerName ?? 'CONSUMIDOR').toUpperCase())}</div>
-  <div>CPF: ${formatCpf(data.customerCpf)}</div>
+  <div>${documentLabel(data.customerCpf ?? '')}: ${formatCpf(data.customerCpf)}</div>
   <div class="dash"></div>
   ${data.items.map((item) => `
     <div class="row"><span>${item.quantity}x ${e(item.name.toUpperCase())}</span><span>${money(item.lineAmount)}</span></div>
