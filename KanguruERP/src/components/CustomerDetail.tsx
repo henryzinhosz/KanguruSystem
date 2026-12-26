@@ -1,21 +1,24 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, CalendarClock, Coins, Gamepad2, Pencil, ReceiptText, ShieldCheck, ShoppingBag, Ticket, Wallet, Wrench } from 'lucide-react';
+import { ArrowLeft, BadgePercent, CalendarClock, Coins, Gamepad2, Pencil, ReceiptText, ShieldCheck, ShoppingBag, Ticket, Wallet, Wrench } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { Customer } from '../types';
 import { formatMoney } from '../db/finance';
 import { getCustomerHistory, type CustomerHistory } from '../db/insights';
 import { documentLabel, formatDocument } from '../db/document';
+import { getCustomerCashback, type CashbackSummary } from '../db/cashback';
+import CashbackPanel from './CashbackPanel';
 
 // Ficha completa do cliente (desenho aprovado em 2026-11-03): resumo + abas Compras, Garantias,
 // Ordens de servico, Vales, Reservas e Troca Gamer. So as lojas que o usuario enxerga.
 
-type Tab = 'compras' | 'garantias' | 'os' | 'vales' | 'reservas' | 'troca';
+type Tab = 'compras' | 'garantias' | 'os' | 'vales' | 'cashback' | 'reservas' | 'troca';
 
 const TABS: { id: Tab; name: string; icon: LucideIcon }[] = [
   { id: 'compras', name: 'Compras', icon: ShoppingBag },
   { id: 'garantias', name: 'Garantias', icon: ShieldCheck },
   { id: 'os', name: 'Ordens de serviço', icon: Wrench },
   { id: 'vales', name: 'Vales', icon: Ticket },
+  { id: 'cashback', name: 'Cashback', icon: BadgePercent },
   { id: 'reservas', name: 'Reservas', icon: CalendarClock },
   { id: 'troca', name: 'Troca Gamer', icon: Gamepad2 },
 ];
@@ -27,7 +30,7 @@ const RESERVATION_STATUS: Record<string, string> = { ATIVA: 'Ativa', CONVERTIDA:
 const CREDIT_ORIGIN: Record<string, string> = { TROCA_GAMER: 'Troca Gamer', DEVOLUCAO: 'Devolução', OUTRO: 'Vale-troca' };
 const MOVEMENT_LABEL: Record<string, string> = { EMISSAO: 'Gerado', USO: 'Usado numa venda', ESTORNO_USO: 'Devolvido (venda estornada)' };
 const PAYMENT_LABEL: Record<string, string> = {
-  DINHEIRO: 'Dinheiro', PIX: 'Pix', CREDITO: 'Crédito', DEBITO: 'Débito', VOUCHER: 'Vale-troca', CREDIARIO: 'Crediário', DIVIDIDO: 'Dividido', VALE: 'Vale-troca',
+  DINHEIRO: 'Dinheiro', PIX: 'Pix', CREDITO: 'Crédito', DEBITO: 'Débito', VOUCHER: 'Vale-troca', CREDIARIO: 'Crediário', CASHBACK: 'Cashback', DIVIDIDO: 'Dividido', VALE: 'Vale-troca',
 };
 
 const formatCpf = (cpf: string) => formatDocument(cpf);
@@ -39,6 +42,13 @@ export default function CustomerDetail({ customer, onBack, onEdit }: { customer:
   const [history, setHistory] = useState<CustomerHistory | null>(null);
   const [error, setError] = useState('');
   const [tab, setTab] = useState<Tab>('compras');
+  // null = migration do cashback (20261225) ainda nao aplicada: a aba nao aparece.
+  const [cashback, setCashback] = useState<CashbackSummary | null>(null);
+
+  useEffect(() => {
+    setCashback(null);
+    getCustomerCashback(customer.id).then(setCashback).catch(() => setCashback(null));
+  }, [customer.id]);
 
   useEffect(() => {
     setHistory(null);
@@ -53,6 +63,7 @@ export default function CustomerDetail({ customer, onBack, onEdit }: { customer:
     garantias: history?.warranties.length ?? 0,
     os: history?.workOrders.length ?? 0,
     vales: history?.credits.length ?? 0,
+    cashback: cashback?.movements.length ?? 0,
     reservas: history?.reservations.length ?? 0,
     troca: history?.tradeIns.length ?? 0,
   };
@@ -97,7 +108,7 @@ export default function CustomerDetail({ customer, onBack, onEdit }: { customer:
           </div>
 
           <div className="flex flex-wrap gap-1 border-b border-slate-200">
-            {TABS.map(item => {
+            {TABS.filter(item => item.id !== 'cashback' || cashback).map(item => {
               const Icon = item.icon;
               return (
                 <button key={item.id} type="button" onClick={() => setTab(item.id)} className={`-mb-px inline-flex items-center gap-1.5 border-b-2 px-3 py-2.5 font-bold ${tab === item.id ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
@@ -108,7 +119,9 @@ export default function CustomerDetail({ customer, onBack, onEdit }: { customer:
           </div>
 
           <section className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
-            {counts[tab] === 0 && <p className="p-4 text-slate-400">Nada registrado.</p>}
+            {counts[tab] === 0 && tab !== 'cashback' && <p className="p-4 text-slate-400">Nada registrado.</p>}
+
+            {tab === 'cashback' && cashback && <div className="p-4"><CashbackPanel summary={cashback} /></div>}
 
             {tab === 'compras' && (
               <ul className="divide-y divide-slate-100">

@@ -2,6 +2,7 @@ import { itemDetails, loadItemDetails } from '../services/supabase/itemDetails';
 import QRCode from 'qrcode';
 import { findProductWarranty, warrantyText } from '../services/supabase/warranties';
 import { conditionLabel, findProductCondition } from '../services/supabase/productConditions';
+import { loadSaleCashbackLine, saleCashbackLine } from '../services/supabase/cashback';
 
 // Estado do produto para o cupom ("Produto seminovo" / "Produto recondicionado"; novo = nada).
 export function itemCondition(sku: string): string | null {
@@ -33,6 +34,7 @@ const PAYMENT_LABELS: Record<string, string> = {
   DEBITO: 'CARTÃO DE DÉBITO',
   VOUCHER: 'VALE-TROCA',
   CREDIARIO: 'CREDIÁRIO',
+  CASHBACK: 'CASHBACK',
 };
 
 const money = (value: number) => value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -147,6 +149,7 @@ function buildNfceHtml(receipt: PosSaleReceipt, store: PosStoreProfile | null, l
   <div class="taxes">*Tributos Totais Incidentes (Lei Federal 12.741/2012): R$ ${money(taxTotal)}</div>
   <div class="store-footer">
     <div class="row"><span>Cupom: ${formatReceiptNumber(receipt.receiptNumber)}</span><span>${receipt.sellerName ? `Vendedor: ${e(receipt.sellerName.toUpperCase())}` : ''}</span></div>
+    ${saleCashbackLine(receipt.saleId) ? `<div class="cashback">${saleCashbackLine(receipt.saleId)}</div>` : ''}
     <div>${RECEIPT_FOOTER}</div>
   </div>`;
 
@@ -186,6 +189,7 @@ function buildNfceHtml(receipt: PosSaleReceipt, store: PosStoreProfile | null, l
   .auth-info strong { font-weight: bold; }
   .taxes { margin-top: 6px; font-size: 10px; font-weight: normal; text-align: center; }
   .store-footer { margin-top: 10px; font-size: 11px; }
+  .cashback { margin: 4px 0; text-align: center; border: 1px dashed #000; padding: 3px; }
   .store-footer .row { margin-bottom: 2px; }
 </style>
 </head>
@@ -209,6 +213,7 @@ const PAYMENT_NFCE_LABELS: Record<string, string> = {
   DEBITO: 'Cartão de Débito',
   VOUCHER: 'Vale-troca',
   CREDIARIO: 'Crédito Loja',
+  CASHBACK: 'Cashback',
 };
 
 export function buildHtml(receipt: PosSaleReceipt, store: PosStoreProfile | null, logo: string, qrDataUrl: string | null, changeAmount: number): string {
@@ -273,6 +278,7 @@ export function buildHtml(receipt: PosSaleReceipt, store: PosStoreProfile | null
   <div class="block">${receipt.clientName ? e(receipt.clientName.toUpperCase()) : 'CONSUMIDOR'}</div>
   <div>${documentLabel(receipt.clientCpf)} : ${formatCpf(receipt.clientCpf)}</div>
   ${qrDataUrl ? `<img class="qr" src="${qrDataUrl}" alt="">` : ''}
+  ${saleCashbackLine(receipt.saleId) ? `<div class="cashback">${saleCashbackLine(receipt.saleId)}</div>` : ''}
   <div class="footer">${RECEIPT_FOOTER}</div>
   <div class="issued">Emissão : &nbsp; ${issued.toLocaleDateString('pt-BR')} ${issued.toLocaleTimeString('pt-BR')}</div>
   <div class="via-label">${via}</div>`;
@@ -302,6 +308,7 @@ export function buildHtml(receipt: PosSaleReceipt, store: PosStoreProfile | null
   .block { margin-top: 10px; }
   .qr { display: block; width: 32mm; height: 32mm; margin: 10px auto; image-rendering: pixelated; }
   .footer { margin-top: 8px; text-transform: uppercase; }
+  .cashback { margin-top: 8px; text-align: center; border: 1px dashed #000; padding: 3px; }
   .issued { margin-top: 16px; }
   .via-label { margin-top: 8px; text-align: center; font-size: 13px; border-top: 2px dashed #000; padding-top: 4px; }
   .page-break { break-after: page; page-break-after: always; height: 10mm; }
@@ -317,6 +324,8 @@ export function buildHtml(receipt: PosSaleReceipt, store: PosStoreProfile | null
 export async function printSaleReceipt(receipt: PosSaleReceipt, store: PosStoreProfile | null, changeAmount = 0) {
   // Pecas do PC montado (orcamento) saem abaixo do item.
   await loadItemDetails(receipt.items.map((item) => item.itemSku));
+  // Cashback que a compra gerou (CRM): linha no fim do cupom.
+  await loadSaleCashbackLine(receipt.saleId, receipt.clientCpf);
   // Impressora termica escolhida neste PC: imprime direto; senao (ou se falhar) janela do Windows.
   if (await printReceiptDirect(receipt, store, changeAmount)) return;
   // NFC-e autorizada: QR code de consulta da Sefaz; Nao Fiscal: Instagram da loja.

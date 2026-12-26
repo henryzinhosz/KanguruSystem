@@ -32,7 +32,7 @@ const SECTIONS: { id: Section; label: string; icon: LucideIcon }[] = [
 ];
 
 const PAYMENT_LABELS: Record<string, string> = {
-  DINHEIRO: 'Dinheiro', PIX: 'Pix', CREDITO: 'Crédito', DEBITO: 'Débito', VOUCHER: 'Vale-troca', CREDIARIO: 'Crediário',
+  DINHEIRO: 'Dinheiro', PIX: 'Pix', CREDITO: 'Crédito', DEBITO: 'Débito', VOUCHER: 'Vale-troca', CREDIARIO: 'Crediário', CASHBACK: 'Cashback',
   DIVIDIDO: 'Dividido', TROCA: 'Troca', VALE: 'Vale-troca', 'SINAL DE RESERVA': 'Sinal de reserva',
 };
 const OS_LABELS: Record<string, string> = { EM_ANALISE: 'Em análise', AGUARDANDO_PECA: 'Aguardando peça', PRONTO: 'Pronto' };

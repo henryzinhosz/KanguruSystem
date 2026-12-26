@@ -7,6 +7,7 @@ import { formatReceiptNumber, instagramUrl } from '../app/receiptPrint';
 import logoUrl from '../assets/beb-games-logo.png';
 import { documentLabel, formatDocument } from '../app/cpf';
 import { COLUMNS, EscPos, imageToBits } from './escpos';
+import { saleCashbackLine } from '../services/supabase/cashback';
 
 // Impressao direta na termica (2.8c): a impressora e escolhida pelo nome do Windows em cada PC
 // (Menu › Configuracoes › Impressora). Sem impressora escolhida, ou se falhar, o PDV usa a
@@ -17,7 +18,7 @@ const RECEIPT_FOOTER = 'TROCA APENAS NO ENDEREÇO ACIMA E COM APRESENTAÇÃO DO 
 
 const PAYMENT_LABELS: Record<string, string> = {
   DINHEIRO: 'DINHEIRO', PIX: 'PIX', CREDITO: 'CARTÃO DE CRÉDITO', DEBITO: 'CARTÃO DE DÉBITO',
-  VOUCHER: 'VALE-TROCA', CREDIARIO: 'CREDIÁRIO', SINAL: 'SINAL DA RESERVA',
+  VOUCHER: 'VALE-TROCA', CREDIARIO: 'CREDIÁRIO', CASHBACK: 'CASHBACK', SINAL: 'SINAL DA RESERVA',
 };
 
 const money = (value: number) => value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -138,6 +139,8 @@ async function davVia(doc: EscPos, receipt: PosSaleReceipt, store: PosStoreProfi
   doc.line().line(receipt.clientName ? receipt.clientName.toUpperCase() : 'CONSUMIDOR').line(`${documentLabel(receipt.clientCpf)} : ${formatCpf(receipt.clientCpf)}`);
   const link = instagramUrl(store?.instagram);
   if (link) doc.align('center').line().qr(link, 6).line();
+  const cashbackLine = saleCashbackLine(receipt.saleId);
+  if (cashbackLine) doc.align('left').line().wrap(cashbackLine);
   doc.align('left').line().wrap(RECEIPT_FOOTER).line();
   doc.line(`Emissão : ${issued.toLocaleDateString('pt-BR')} ${issued.toLocaleTimeString('pt-BR')}`);
   doc.align('center').rule().bold(true).line(label).bold(false).align('left');
@@ -199,6 +202,8 @@ async function buildNfce(receipt: PosSaleReceipt, store: PosStoreProfile | null,
     doc.line(cpf.length === 11 || cpf.length === 14 ? `CONSUMIDOR ${documentLabel(cpf)}: ${formatCpf(cpf)}` : 'CONSUMIDOR NÃO IDENTIFICADO');
     if ((cpf.length === 11 || cpf.length === 14) && receipt.clientName) doc.line(receipt.clientName.toUpperCase());
     doc.line().wrap(`*Tributos Totais Incidentes (Lei Federal 12.741/2012): R$ ${money(taxTotal)}`);
+    const cashbackLine = saleCashbackLine(receipt.saleId);
+    if (cashbackLine) doc.align('left').line().wrap(cashbackLine);
     doc.align('left').line().pair(`Cupom: ${formatReceiptNumber(receipt.receiptNumber)}`, receipt.sellerName ? `Vendedor: ${receipt.sellerName.toUpperCase()}` : '');
     doc.wrap(RECEIPT_FOOTER).feed(4).cut();
   };

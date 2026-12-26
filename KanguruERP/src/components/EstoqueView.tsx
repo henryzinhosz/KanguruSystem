@@ -191,6 +191,7 @@ export default function EstoqueView({
   const [newProdQty, setNewProdQty] = useState(0);
   const [newProdMinStock, setNewProdMinStock] = useState('');
   const [newProdMaxDiscount, setNewProdMaxDiscount] = useState<number | null>(null);
+  const [newProdCashback, setNewProdCashback] = useState<number | null>(null);
   // Edicao de produto existente (mesmo formulario do cadastro) e dados fiscais (2.8a).
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [newProdCest, setNewProdCest] = useState('');
@@ -419,6 +420,7 @@ export default function EstoqueView({
     setNewProdQty(0);
     setNewProdMinStock('');
     setNewProdMaxDiscount(null);
+    setNewProdCashback(null);
     setNewProdCest('');
     setNewProdOrigin('');
     setNewProdCst('');
@@ -449,6 +451,7 @@ export default function EstoqueView({
     setNewProdCondition(product.condition ?? (product.isUsed ? 'SEMINOVO' : 'NOVO'));
     setNewProdMinStock(product.minStock == null ? '' : String(product.minStock));
     setNewProdMaxDiscount(product.maxDiscountPercent ?? null);
+    setNewProdCashback(product.cashbackPercent ?? null);
     setNewProdCest(product.cest ?? '');
     setNewProdOrigin(product.icmsOrigin ?? '');
     setNewProdCst(product.icmsCst ?? '');
@@ -494,6 +497,10 @@ export default function EstoqueView({
       icmsReduction: newProdIcmsReduction,
       taxBurdenPercent: newProdTaxBurden
     };
+    // Cashback (%): so vai ao banco depois da migration 20261225 (coluna lida = definida).
+    const cashbackField = newProdCashback != null || products.some(item => item.cashbackPercent !== undefined)
+      ? { cashbackPercent: newProdCashback }
+      : {};
 
     const minStockValue = newProdMinStock.trim() === '' ? null : Math.max(0, parseInt(newProdMinStock, 10) || 0);
 
@@ -517,6 +524,7 @@ export default function EstoqueView({
           condition: newProdCondition,
           minStock: minStockValue,
           maxDiscountPercent: newProdMaxDiscount,
+          ...cashbackField,
           ...fiscalFields
         });
       } else await addProduct({
@@ -534,6 +542,7 @@ export default function EstoqueView({
       condition: newProdCondition,
       minStock: minStockValue,
       maxDiscountPercent: newProdMaxDiscount,
+      ...cashbackField,
       ...fiscalFields
       });
     } catch (error: any) {
@@ -558,6 +567,7 @@ export default function EstoqueView({
     setNewProdQty(0);
     setNewProdMinStock('');
     setNewProdMaxDiscount(null);
+    setNewProdCashback(null);
     resetProductForm();
     setShowAddProductModal(false);
   };
@@ -1865,6 +1875,17 @@ export default function EstoqueView({
                   className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 outline-none"
                 />
                 <p className="text-[10px] text-slate-400">Desconto máximo que o vendedor pode dar no PDV sem a senha administrativa.</p>
+              </div>
+
+              <div className="space-y-1">
+                <label className="font-bold text-slate-700">Cashback (%)</label>
+                <ValueInput
+                  value={newProdCashback}
+                  placeholder="Em branco = não gera cashback"
+                  onValueChange={(value) => setNewProdCashback(value == null || value <= 0 ? null : Math.min(100, value))}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 outline-none"
+                />
+                <p className="text-[10px] text-slate-400">Parte do valor pago que volta para o cliente identificado (CPF/CNPJ), liberada depois do prazo de troca e válida por 90 dias.</p>
               </div>
 
               <div className="space-y-1 max-w-[280px]">

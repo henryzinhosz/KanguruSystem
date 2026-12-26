@@ -10,6 +10,7 @@ import {
   type ReturnableSale,
 } from '../services/supabase/returns';
 import { searchPosCustomers, type PosCustomer } from '../services/supabase/customers';
+import { getSaleCashbackPaid } from '../services/supabase/cashback';
 import type { PosStoreProfile } from '../services/supabase/terminal';
 import { CustomerFormModal } from './CustomerModals';
 import { documentLabel, isDocumentComplete, isValidDocument, maskDocument } from './cpf';
@@ -59,6 +60,11 @@ export function ReturnModal({ saleId, loadStore, onClose, onDone }: ReturnModalP
   const [error, setError] = useState<string | null>(null);
   const [needsAddress, setNeedsAddress] = useState(false);
   const [customerForm, setCustomerForm] = useState<{ customer: PosCustomer | null } | null>(null);
+  const [cashbackPaid, setCashbackPaid] = useState<{ paid: number; gross: number } | null>(null);
+
+  useEffect(() => {
+    getSaleCashbackPaid(saleId).then(setCashbackPaid).catch(() => setCashbackPaid(null));
+  }, [saleId]);
 
   useEffect(() => {
     getSaleReturnable(saleId)
@@ -167,7 +173,7 @@ export function ReturnModal({ saleId, loadStore, onClose, onDone }: ReturnModalP
       const receipt = await getSaleReturn(result.returnId).catch(() => null);
       if (receipt) void printReturnReceipt(receipt, await loadStore());
       onDone({
-        message: `Devolução nº ${result.returnNumber} registrada: ${currency.format(result.totalAmount)}.${fiscalText}`,
+        message: `Devolução nº ${result.returnNumber} registrada: ${currency.format(result.totalAmount)}.${result.cashbackRestored > 0 ? ` ${currency.format(result.cashbackRestored)} voltaram como cashback do cliente.` : ''}${fiscalText}`,
         exchange: method === 'TROCA' ? { cpf: cpfDigits, amount: result.totalAmount } : null,
       });
     } catch (submitError) {
@@ -266,6 +272,12 @@ export function ReturnModal({ saleId, loadStore, onClose, onDone }: ReturnModalP
           </label>
         )}
 
+        {cashbackPaid && cashbackPaid.paid > 0 && (
+          <p className="modal-copy">
+            Esta venda foi paga em parte com cashback ({currency.format(cashbackPaid.paid)} de {currency.format(cashbackPaid.gross)}): a parte proporcional volta
+            como cashback para o cliente e sai do valor devolvido.
+          </p>
+        )}
         {error && <p className="field-error">{error}</p>}
         <div className="reservation-modal-summary">
           <span>Total devolvido</span><strong>{currency.format(total)}</strong>

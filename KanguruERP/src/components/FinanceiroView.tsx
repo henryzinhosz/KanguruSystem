@@ -916,6 +916,12 @@ export default function FinanceiroView({
                       <span className="text-slate-500">Despesas lançadas:</span>
                       <span className="font-semibold text-rose-600">- {formatMoney(month.expenses)}</span>
                     </div>
+                    {month.cashback > 0 && (
+                      <div className="flex justify-between">
+                        <span className="text-slate-500">Cashback usado:</span>
+                        <span className="font-semibold text-rose-600">- {formatMoney(month.cashback)}</span>
+                      </div>
+                    )}
                     <div className="flex justify-between border-t border-slate-50 pt-2 text-sm font-black text-slate-900">
                       <span>Lucro real operacional:</span>
                       <span className={storeProfit >= 0 ? 'text-emerald-700' : 'text-rose-700'}>

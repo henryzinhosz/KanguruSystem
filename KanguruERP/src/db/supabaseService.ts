@@ -1120,6 +1120,8 @@ export const supabaseService = {
       kitItems: p.kit_items || undefined,
       minStock: p.min_stock ?? null,
       maxDiscountPercent: p.max_discount_percent == null ? null : Number(p.max_discount_percent),
+      // undefined = coluna ainda nao existe (migration 20261225 nao aplicada).
+      cashbackPercent: 'cashback_percent' in p ? (p.cashback_percent == null ? null : Number(p.cashback_percent)) : undefined,
       cest: p.cest ?? null,
       icmsOrigin: p.icms_origin ?? null,
       icmsCst: p.icms_cst ?? null,
@@ -1180,6 +1182,7 @@ export const supabaseService = {
       kit_items: p.kitItems || null,
       min_stock: p.minStock ?? null,
       max_discount_percent: p.maxDiscountPercent ?? null,
+      ...(p.cashbackPercent !== undefined ? { cashback_percent: p.cashbackPercent } : {}),
       cest: p.cest?.trim() || null,
       icms_origin: p.icmsOrigin || null,
       icms_cst: p.icmsCst || null,
@@ -1468,7 +1471,8 @@ export const supabaseService = {
     const returnsBySale = new Map<string, SaleReturnInfo[]>();
     const returnRows = await fetchAllRows((from, to) => supabase
       .from('sale_returns')
-      .select('id, sale_id, return_number, created_at, refund_method, total_amount, reason, fiscal_status, nfe_number, nfe_xml_url, nfe_danfe_url')
+      // '*': cashback_amount so existe depois da migration 20261225.
+      .select('*')
       .order('created_at', { ascending: true })
       .order('id')
       .range(from, to))
@@ -1493,6 +1497,7 @@ export const supabaseService = {
           createdAt: r.created_at,
           refundMethod: r.refund_method,
           totalAmount: Number(r.total_amount),
+          cashbackAmount: Number(r.cashback_amount ?? 0),
           costBack: Math.round((costBack.get(r.id) ?? 0) * 100) / 100,
           reason: r.reason,
           fiscalStatus: r.fiscal_status ?? undefined,

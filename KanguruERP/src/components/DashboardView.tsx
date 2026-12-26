@@ -510,6 +510,7 @@ export default function DashboardView({
             </h3>
             <p className="text-[11px] text-slate-500 mt-0.5">
               Taxas: {formatMoney(summary.fees)} · Despesas: {formatMoney(summary.expenses)}
+              {summary.cashback > 0 && <> · Cashback: {formatMoney(summary.cashback)}</>}
               {summary.otherIncome !== 0 && <> · Outras receitas: {formatMoney(summary.otherIncome)}</>}
             </p>
           </div>

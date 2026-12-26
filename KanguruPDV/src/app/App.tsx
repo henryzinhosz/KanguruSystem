@@ -59,6 +59,7 @@ import type { QuoteConversion } from '../services/supabase/quotes';
 import { deliverWorkOrder, getWorkOrder } from '../services/supabase/workOrders';
 import { printWorkOrder } from './workOrderPrint';
 import { getCustomerCreditBalance } from '../services/supabase/returns';
+import { getPosCashback, type PosCashback } from '../services/supabase/cashback';
 import { searchPosCustomers } from '../services/supabase/customers';
 import { setUpdateAllowed } from './UpdateNotice';
 import { getVersion } from '@tauri-apps/api/app';
@@ -167,6 +168,7 @@ const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   DEBITO: 'Débito',
   VOUCHER: 'Vale-troca',
   CREDIARIO: 'Crediário',
+  CASHBACK: 'Cashback',
 };
 
 interface CartItem extends PosCatalogItem {
@@ -496,6 +498,7 @@ export function App() {
   // Troca/devolucao (2.9): venda aberta no modal e saldo de vale-troca do cliente da venda.
   const [returnSaleId, setReturnSaleId] = useState<string | null>(null);
   const [customerCredit, setCustomerCredit] = useState(0);
+  const [customerCashback, setCustomerCashback] = useState<PosCashback | null>(null);
   // Modo offline: cliente digitado sem internet (CPF + nome).
   const [offlineCustomerOpen, setOfflineCustomerOpen] = useState(false);
   // Menu inicial (2.10): consulta de produto, versao do app e numero da abertura na barra.
@@ -1201,6 +1204,10 @@ export function App() {
       setMessage('Vale-troca não pode ser usado sem internet (o saldo é conferido no servidor).');
       return;
     }
+    if (applied.some((line) => line.paymentMethod === 'CASHBACK')) {
+      setMessage('Cashback não pode ser usado sem internet (o saldo é conferido no servidor).');
+      return;
+    }
     const items: OfflineSaleItem[] = cart.map((item) => ({
       itemType: item.itemType,
       ...(item.itemType === 'SERVICE' ? { serviceId: item.id } : { productId: item.id }),
@@ -1648,6 +1655,25 @@ export function App() {
     setPaymentLines([{ paymentMethod: 'VOUCHER', amount }, ...others]);
   }
 
+  // Cashback do CRM como forma de pagamento: cobre o que falta, ate o saldo e o limite da loja
+  // (porcentagem da compra). O banco confere de novo ao gravar.
+  function cashbackUsable(): number {
+    if (!customerCashback) return 0;
+    const limit = Math.floor(grossAmount * customerCashback.maxUsePercent) / 100;
+    return Math.max(0, Math.round(Math.min(customerCashback.balance, limit) * 100) / 100);
+  }
+
+  function applyCustomerCashback() {
+    const others = paymentLines.filter((line) => line.paymentMethod !== 'CASHBACK');
+    const othersTotal = others.reduce((sum, line) => sum + line.amount, 0);
+    const amount = Math.round(Math.min(cashbackUsable(), Math.max(0, grossAmount - othersTotal)) * 100) / 100;
+    if (amount <= 0) {
+      setMessage(cashbackUsable() <= 0 ? 'Nada de cashback pode ser usado nesta compra.' : 'As formas de pagamento já cobrem o total da venda.');
+      return;
+    }
+    setPaymentLines([{ paymentMethod: 'CASHBACK', amount }, ...others]);
+  }
+
   async function printVoucher(data: ReservationVoucherData) {
     printReservationVoucher(data, await loadStoreProfile());
   }
@@ -1965,6 +1991,14 @@ export function App() {
     }
     getCustomerCreditBalance(saleCustomer.cpf).then(setCustomerCredit).catch(() => setCustomerCredit(0));
   }, [saleCustomer, screen]);
+
+  useEffect(() => {
+    if (!saleCustomer || offlineNow) {
+      setCustomerCashback(null);
+      return;
+    }
+    getPosCashback(saleCustomer.cpf).then(setCustomerCashback).catch(() => setCustomerCashback(null));
+  }, [saleCustomer, screen, offlineNow]);
 
   // Contingencia: acompanha as NFC-e emitidas com a Sefaz fora do ar (ao abrir e a cada 10 min).
   useEffect(() => {
@@ -3121,6 +3155,18 @@ export function App() {
                         <button className="text-action" type="button" disabled={busy || grossAmount <= 0} onClick={applyCustomerCredit}>Usar vale-troca</button>
                       </div>
                     )}
+                    {customerCashback && (customerCashback.balance > 0 || customerCashback.pending > 0) && (
+                      <div className="sale-customer-credit">
+                        <small>
+                          Cashback disponível: {currency.format(customerCashback.balance)} (até {customerCashback.maxUsePercent.toLocaleString('pt-BR')}% da compra)
+                          {customerCashback.pending > 0 && <> · a liberar: {currency.format(customerCashback.pending)}{customerCashback.nextReleaseAt ? ` em ${new Date(customerCashback.nextReleaseAt).toLocaleDateString('pt-BR')}` : ''}</>}
+                          {customerCashback.expiringSoon > 0 && <> · vence em breve: {currency.format(customerCashback.expiringSoon)}</>}
+                        </small>
+                        {customerCashback.balance > 0 && (
+                          <button className="text-action" type="button" disabled={busy || grossAmount <= 0 || cashbackUsable() <= 0} onClick={applyCustomerCashback}>Usar cashback</button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <button className="customer-pick" type="button" disabled={busy} onClick={() => (offlineNow ? setOfflineCustomerOpen(true) : setCustomerPickerOpen(true))}>
@@ -3499,7 +3545,7 @@ function PaymentLinesEditor({ lines, total, totalLabel, busy, cardFees, onChange
                 onChange={(event) =>
                   updateLine(index, { paymentMethod: event.target.value as PaymentMethod, installments: 1, passFee: false })}
               >
-                {(Object.keys(PAYMENT_METHOD_LABELS) as PaymentMethod[]).map((method) => (
+                {(Object.keys(PAYMENT_METHOD_LABELS) as PaymentMethod[]).filter((method) => method !== 'CASHBACK' || line.paymentMethod === 'CASHBACK').map((method) => (
                   <option key={method} value={method}>
                     {PAYMENT_METHOD_LABELS[method]}
                   </option>

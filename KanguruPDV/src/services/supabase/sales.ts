@@ -6,7 +6,9 @@ export type PaymentMethodKey =
   | 'CREDITO'
   | 'DEBITO'
   | 'VOUCHER'
-  | 'CREDIARIO';
+  | 'CREDIARIO'
+  // Cashback do CRM (20261225): o banco confere saldo e limite da loja.
+  | 'CASHBACK';
 
 export interface PaymentLine {
   paymentMethod: PaymentMethodKey;
