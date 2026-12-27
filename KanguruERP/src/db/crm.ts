@@ -156,7 +156,16 @@ export async function getCrmBootstrap(): Promise<CrmBootstrap | null> {
     if (/get_crm_bootstrap/.test(error.message || '')) return null;
     throw new Error(error.message);
   }
-  return (data as CrmBootstrap | null) ?? null;
+  const boot = (data as CrmBootstrap | null) ?? null;
+  if (!boot) return null;
+  // Login sem nome cadastrado (display_name vazio) ou funil sem etapas nao podem quebrar a tela.
+  return {
+    ...boot,
+    me: { ...boot.me, name: boot.me?.name || '' },
+    stores: boot.stores || [],
+    pipelines: (boot.pipelines || []).map(pipeline => ({ ...pipeline, stages: pipeline.stages || [] })),
+    team: (boot.team || []).map(member => ({ ...member, name: member.name || 'Sem nome' })),
+  };
 }
 
 // Login sem app_users: confere se e atendente do CRM.

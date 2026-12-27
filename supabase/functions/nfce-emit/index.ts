@@ -28,6 +28,8 @@ const PAYMENT_CODES: Record<string, string> = {
   CREDIARIO: '05',
   // VOUCHER = vale-troca (credito da loja no CPF do cliente, 2.9).
   VOUCHER: '05',
+  // CASHBACK (20261225): credito da loja tambem (a confirmar com o contador se vira desconto).
+  CASHBACK: '05',
   PIX: '17',
 };
 

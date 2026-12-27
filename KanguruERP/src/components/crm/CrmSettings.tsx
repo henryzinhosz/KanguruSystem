@@ -5,21 +5,25 @@ import {
   type CrmAttendant, type CrmPdvSeller, type CrmPipeline, type CrmStageType,
 } from '../../db/crm';
 import type { CrmActions, CrmData } from './CrmView';
+import { getCashbackSettings, saveCashbackSettings, type CashbackStoreSetting } from '../../db/cashback';
+import ValueInput from '../ValueInput';
 import { ErrorBox, Modal, errorText, formatDateTime, inputClass, labelClass, primaryButton, secondaryButton } from './crmUi';
 
 // Configuracoes do CRM (so o dono): funis/etapas e equipe de atendentes com login proprio.
 
 export default function CrmSettings({ data, actions }: { data: CrmData; actions: CrmActions }) {
-  const [tab, setTab] = useState<'funis' | 'equipe'>('funis');
+  const [tab, setTab] = useState<'funis' | 'equipe' | 'cashback'>('funis');
   return (
     <div className="max-w-4xl space-y-4">
       <div className="flex items-center gap-2">
         <h1 className="mr-2 text-xl font-bold text-slate-800">Configurações do CRM</h1>
-        {([['funis', 'Funis e etapas'], ['equipe', 'Equipe (atendentes)']] as const).map(([id, label]) => (
+        {([['funis', 'Funis e etapas'], ['equipe', 'Equipe (atendentes)'], ['cashback', 'Cashback']] as const).map(([id, label]) => (
           <button key={id} type="button" onClick={() => setTab(id)} className={`rounded-full border px-3 py-1 text-xs font-semibold ${tab === id ? 'border-blue-500 bg-blue-50 text-blue-700' : 'border-slate-200 bg-white text-slate-600'}`}>{label}</button>
         ))}
       </div>
-      {tab === 'funis' ? <PipelinesPanel data={data} actions={actions} /> : <TeamPanel data={data} actions={actions} />}
+      {tab === 'funis' && <PipelinesPanel data={data} actions={actions} />}
+      {tab === 'equipe' && <TeamPanel data={data} actions={actions} />}
+      {tab === 'cashback' && <CashbackSettingsPanel />}
     </div>
   );
 }
@@ -349,5 +353,100 @@ function PasswordModal({ attendant, onClose }: { attendant: CrmAttendant; onClos
         </>
       )}
     </Modal>
+  );
+}
+
+// ---------------- Cashback ----------------
+// Limite de uso por loja (quanto da compra pode ser pago com cashback). A % que cada produto gera
+// fica no cadastro do produto (Catálogo & Estoque); libera depois do prazo de troca e vale 90 dias.
+
+function CashbackSettingsPanel() {
+  const [stores, setStores] = useState<CashbackStoreSetting[] | null>(null);
+  const [missing, setMissing] = useState(false);
+  const [drafts, setDrafts] = useState<Record<string, number | null>>({});
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const list = await getCashbackSettings();
+      if (!list) setMissing(true);
+      setStores(list ?? []);
+    } catch (err) {
+      setError(errorText(err));
+    }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+
+  const save = async (store: CashbackStoreSetting) => {
+    const value = store.unitId in drafts ? drafts[store.unitId] : store.maxUsePercent;
+    if (value == null || value < 0 || value > 90) {
+      setError('O limite precisa ficar entre 0% e 90% da compra.');
+      return;
+    }
+    setBusy(store.unitId);
+    setError(null);
+    setSaved(null);
+    try {
+      await saveCashbackSettings(store.unitId, value);
+      setDrafts(current => { const next = { ...current }; delete next[store.unitId]; return next; });
+      await load();
+      setSaved(store.name);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  if (missing) {
+    return <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">O cashback ainda não foi ligado no banco (falta aplicar a atualização 20261225).</p>;
+  }
+
+  return (
+    <section className="space-y-3">
+      <p className="text-sm text-slate-600">
+        O cliente identificado (CPF ou CNPJ) ganha cashback nos <b>produtos</b> com a porcentagem definida no cadastro do produto
+        (Catálogo &amp; Estoque › Cashback %). O valor fica <b>a liberar</b> durante o prazo de troca da loja e depois vale <b>90 dias</b>,
+        em qualquer loja da empresa. Aqui você define quanto de cada compra pode ser pago com cashback.
+      </p>
+      <ErrorBox message={error} />
+      {saved && <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">Limite da loja {saved} salvo.</p>}
+      {!stores && <p className="text-sm text-slate-400">Carregando...</p>}
+      {stores && (
+        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+          <table className="w-full text-sm">
+            <thead className="bg-slate-50 text-left text-xs font-semibold uppercase text-slate-500">
+              <tr><th className="p-3">Loja</th><th className="p-3">Prazo de troca (libera depois)</th><th className="p-3">Pode pagar com cashback até</th><th className="p-3" /></tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {stores.map(store => {
+                const value = store.unitId in drafts ? drafts[store.unitId] : store.maxUsePercent;
+                const changed = store.unitId in drafts && drafts[store.unitId] !== store.maxUsePercent;
+                return (
+                  <tr key={store.unitId}>
+                    <td className="p-3 font-semibold text-slate-800">{store.name}</td>
+                    <td className="p-3 text-slate-600">{store.exchangeDays} dias</td>
+                    <td className="p-3">
+                      <div className="flex items-center gap-1.5">
+                        <ValueInput value={value} onValueChange={next => setDrafts(current => ({ ...current, [store.unitId]: next }))} className={`${inputClass} w-24`} />
+                        <span className="text-slate-500">% da compra</span>
+                      </div>
+                    </td>
+                    <td className="p-3 text-right">
+                      <button type="button" className={changed ? primaryButton : secondaryButton} disabled={busy !== null || !changed} onClick={() => void save(store)}>
+                        {busy === store.unitId ? 'Salvando...' : 'Salvar'}
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="text-xs text-slate-500">Exemplo: limite de 50% numa compra de R$ 200 = o cliente paga no máximo R$ 100 com cashback e o resto em outra forma. O prazo de troca muda em Configurações › Lojas › Regras do PDV.</p>
+    </section>
   );
 }

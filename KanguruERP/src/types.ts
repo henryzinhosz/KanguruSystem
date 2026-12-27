@@ -198,6 +198,7 @@ export interface Product {
   kitItems?: KitItem[];
   minStock?: number | null; // estoque minimo para alertas; null = nao definido (usa o padrao)
   maxDiscountPercent?: number | null; // limite de desconto do produto no PDV; null = usa o padrao da loja
+  cashbackPercent?: number | null; // cashback do CRM (20261225); null = nao gera; undefined = coluna ainda nao existe
   // Dados fiscais (2.8a), preenchidos produto a produto. Listas fixas: ver db/fiscal.ts.
   cest?: string | null;
   icmsOrigin?: string | null;
@@ -372,7 +373,7 @@ export type PaymentMethod = 'DINHEIRO' | 'PIX' | 'CREDITO' | 'DEBITO';
 
 // Metodos que podem aparecer em vendas vindas do PDV (inclui o legado
 // 'DIVIDIDO', gravado quando a venda tem 2+ linhas em sale_payments).
-export type SalePaymentLineMethod = PaymentMethod | 'VOUCHER' | 'CREDIARIO';
+export type SalePaymentLineMethod = PaymentMethod | 'VOUCHER' | 'CREDIARIO' | 'CASHBACK';
 export type SalePaymentMethod = SalePaymentLineMethod | 'DIVIDIDO';
 
 export interface SalePaymentLine {
@@ -406,6 +407,7 @@ export const SALE_PAYMENT_METHOD_LABELS: Record<SalePaymentMethod, string> = {
   DEBITO: 'Débito',
   VOUCHER: 'Voucher',
   CREDIARIO: 'Crediário',
+  CASHBACK: 'Cashback',
   DIVIDIDO: 'Dividido',
 };
 
@@ -461,6 +463,8 @@ export interface SaleReturnInfo {
   createdAt: string;
   refundMethod: 'TROCA' | 'VALE' | 'DINHEIRO' | 'PIX' | 'CREDITO' | 'DEBITO';
   totalAmount: number;
+  // Parte paga com cashback que voltou ao cliente como cashback (20261225); fora do totalAmount.
+  cashbackAmount?: number;
   // Custo das unidades que voltaram ao estoque (avariado continua como custo).
   costBack: number;
   reason: string;

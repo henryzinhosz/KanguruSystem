@@ -118,7 +118,7 @@ function monthSummary(data: AgencyData, sales: Sale[], from: Date, to: Date, lab
   const ticket = summary.salesCount > 0 ? summary.revenue / summary.salesCount : 0;
   const lines = [`${label}: faturamento ${money(summary.revenue)} em ${summary.salesCount} vendas (ticket médio ${money(ticket)})`];
   if (data.canSeeFinance) {
-    lines.push(`  Custo das mercadorias ${money(summary.cost)} | Lucro bruto ${money(summary.grossProfit)} | Taxas de cartão ${money(summary.fees)} | Despesas ${money(summary.expenses)} | Outras receitas ${money(summary.otherIncome)} | Lucro real operacional ${money(summary.operatingProfit)}`);
+    lines.push(`  Custo das mercadorias ${money(summary.cost)} | Lucro bruto ${money(summary.grossProfit)} | Taxas de cartão ${money(summary.fees)} | Despesas ${money(summary.expenses)} | Cashback usado ${money(summary.cashback)} | Outras receitas ${money(summary.otherIncome)} | Lucro real operacional ${money(summary.operatingProfit)}`);
     if (summary.salesMissingCost > 0) lines.push(`  (${summary.salesMissingCost} venda(s) sem custo registrado: lucro pode estar maior que o real)`);
   }
   return lines;

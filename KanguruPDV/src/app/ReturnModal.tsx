@@ -10,20 +10,21 @@ import {
   type ReturnableSale,
 } from '../services/supabase/returns';
 import { searchPosCustomers, type PosCustomer } from '../services/supabase/customers';
+import { getSaleCashbackPaid } from '../services/supabase/cashback';
 import type { PosStoreProfile } from '../services/supabase/terminal';
 import { CustomerFormModal } from './CustomerModals';
-import { isValidCpf, maskCpf } from './cpf';
+import { documentLabel, isDocumentComplete, isValidDocument, maskDocument } from './cpf';
 import { formatReceiptNumber } from './receiptPrint';
 import { printReturnReceipt } from './returnReceiptPrint';
 
 // Troca / devolucao de uma venda (2.9). Itens parciais, destino (estoque ou avariado),
-// forma de devolucao e, quando exigido, CPF/endereco do cliente e a senha Gerente.
+// forma de devolucao e, quando exigido, CPF ou CNPJ/endereco do cliente e a senha Gerente.
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
 const REFUND_OPTIONS: { value: RefundMethod; label: string; money: boolean }[] = [
   { value: 'TROCA', label: 'Troca (crédito usado agora numa venda nova)', money: false },
-  { value: 'VALE', label: 'Vale-troca no CPF do cliente', money: false },
+  { value: 'VALE', label: 'Vale-troca no CPF/CNPJ do cliente', money: false },
   { value: 'DINHEIRO', label: 'Devolver em dinheiro', money: true },
   { value: 'PIX', label: 'Devolver por PIX', money: true },
   { value: 'CREDITO', label: 'Estorno no cartão de crédito (na maquininha)', money: true },
@@ -59,16 +60,18 @@ export function ReturnModal({ saleId, loadStore, onClose, onDone }: ReturnModalP
   const [error, setError] = useState<string | null>(null);
   const [needsAddress, setNeedsAddress] = useState(false);
   const [customerForm, setCustomerForm] = useState<{ customer: PosCustomer | null } | null>(null);
-  // Venda feita no CNPJ (empresa): a devolucao ainda pede o CPF do responsavel (etapa 2 do CNPJ).
-  const [companySale, setCompanySale] = useState(false);
+  const [cashbackPaid, setCashbackPaid] = useState<{ paid: number; gross: number } | null>(null);
+
+  useEffect(() => {
+    getSaleCashbackPaid(saleId).then(setCashbackPaid).catch(() => setCashbackPaid(null));
+  }, [saleId]);
 
   useEffect(() => {
     getSaleReturnable(saleId)
       .then((found) => {
         setSale(found);
         const saleDocument = (found?.clientCpf ?? '').replace(/\D/g, '');
-        if (saleDocument.length === 11) setCpf(maskCpf(saleDocument));
-        if (saleDocument.length === 14) setCompanySale(true);
+        if (saleDocument.length === 11 || saleDocument.length === 14) setCpf(maskDocument(saleDocument));
         if (found && found.fiscalStatus === 'AUTORIZADA' && !found.customerAddressComplete) setNeedsAddress(true);
       })
       .catch(() => setError('Não foi possível carregar a venda.'));
@@ -94,7 +97,7 @@ export function ReturnModal({ saleId, loadStore, onClose, onDone }: ReturnModalP
   const needsPassword = moneyOut || !sale.withinPeriod;
   const needsCustomer = method === 'TROCA' || method === 'VALE' || sale.fiscalStatus === 'AUTORIZADA';
   const cpfDigits = cpf.replace(/\D/g, '');
-  const cpfOk = !needsCustomer || isValidCpf(cpf);
+  const cpfOk = !needsCustomer || isValidDocument(cpf);
   const serialsOk = selected.every(({ item, line }) => item.serials.length === 0 || line.serials.length === line.quantity);
 
   function setLine(index: number, patch: Partial<LineState>) {
@@ -112,7 +115,7 @@ export function ReturnModal({ saleId, loadStore, onClose, onDone }: ReturnModalP
 
   async function openCustomerForm() {
     setError(null);
-    const found = cpfDigits.length === 11 ? await searchPosCustomers(cpfDigits).catch(() => []) : [];
+    const found = isDocumentComplete(cpfDigits) ? await searchPosCustomers(cpfDigits).catch(() => []) : [];
     setCustomerForm({ customer: found.find((customer) => customer.cpf === cpfDigits) ?? null });
   }
 
@@ -151,7 +154,7 @@ export function ReturnModal({ saleId, loadStore, onClose, onDone }: ReturnModalP
         return;
       }
       if (result.status === 'CUSTOMER_REQUIRED') {
-        setError('Informe um CPF válido do cliente.');
+        setError('Informe um CPF ou CNPJ válido do cliente.');
         return;
       }
       if (result.status === 'CUSTOMER_ADDRESS_REQUIRED') {
@@ -170,7 +173,7 @@ export function ReturnModal({ saleId, loadStore, onClose, onDone }: ReturnModalP
       const receipt = await getSaleReturn(result.returnId).catch(() => null);
       if (receipt) void printReturnReceipt(receipt, await loadStore());
       onDone({
-        message: `Devolução nº ${result.returnNumber} registrada: ${currency.format(result.totalAmount)}.${fiscalText}`,
+        message: `Devolução nº ${result.returnNumber} registrada: ${currency.format(result.totalAmount)}.${result.cashbackRestored > 0 ? ` ${currency.format(result.cashbackRestored)} voltaram como cashback do cliente.` : ''}${fiscalText}`,
         exchange: method === 'TROCA' ? { cpf: cpfDigits, amount: result.totalAmount } : null,
       });
     } catch (submitError) {
@@ -253,13 +256,12 @@ export function ReturnModal({ saleId, loadStore, onClose, onDone }: ReturnModalP
           </select>
         </label>
         <label>
-          CPF do cliente{needsCustomer ? '' : ' (opcional)'}
-          <input inputMode="numeric" placeholder="000.000.000-00" value={cpf} onChange={(event) => setCpf(maskCpf(event.target.value))} />
-          {cpfDigits.length === 11 && !isValidCpf(cpf) && <small className="field-error">CPF inválido.</small>}
-          {companySale && <small className="field-hint">Esta venda foi feita no CNPJ da empresa. Vale-troca, troca e devolução com nota ainda pedem o CPF do responsável.</small>}
+          CPF ou CNPJ do cliente{needsCustomer ? '' : ' (opcional)'}
+          <input inputMode="numeric" placeholder="CPF ou CNPJ" value={cpf} onChange={(event) => setCpf(maskDocument(event.target.value))} />
+          {isDocumentComplete(cpf) && !isValidDocument(cpf) && <small className="field-error">{documentLabel(cpf)} inválido.</small>}
         </label>
         {needsAddress && (
-          <button className="customer-pick" type="button" onClick={() => void openCustomerForm()} disabled={busy || cpfDigits.length !== 11}>
+          <button className="customer-pick" type="button" onClick={() => void openCustomerForm()} disabled={busy || !isDocumentComplete(cpfDigits)}>
             Completar cadastro do cliente (endereço para a NF-e)
           </button>
         )}
@@ -270,6 +272,12 @@ export function ReturnModal({ saleId, loadStore, onClose, onDone }: ReturnModalP
           </label>
         )}
 
+        {cashbackPaid && cashbackPaid.paid > 0 && (
+          <p className="modal-copy">
+            Esta venda foi paga em parte com cashback ({currency.format(cashbackPaid.paid)} de {currency.format(cashbackPaid.gross)}): a parte proporcional volta
+            como cashback para o cliente e sai do valor devolvido.
+          </p>
+        )}
         {error && <p className="field-error">{error}</p>}
         <div className="reservation-modal-summary">
           <span>Total devolvido</span><strong>{currency.format(total)}</strong>
@@ -292,7 +300,7 @@ export function ReturnModal({ saleId, loadStore, onClose, onDone }: ReturnModalP
           initialCpf={cpfDigits}
           onSaved={(customer) => {
             setCustomerForm(null);
-            if (customer.cpf.replace(/\D/g, '').length === 11) setCpf(maskCpf(customer.cpf));
+            if (isDocumentComplete(customer.cpf)) setCpf(maskDocument(customer.cpf));
             setNeedsAddress(!(customer.address && customer.addressNumber && customer.district && customer.city && customer.state && customer.cep));
             setError(null);
           }}

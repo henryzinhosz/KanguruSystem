@@ -8,6 +8,8 @@ import {
 import type { CrmActions, CrmData } from './CrmView';
 import CrmContactFormModal from './CrmContactFormModal';
 import CrmTaskFormModal from './CrmTaskFormModal';
+import CashbackPanel from '../CashbackPanel';
+import { getCrmContactCashback, type CashbackSummary } from '../../db/cashback';
 import { dangerButton, errorText, formatDate, formatDateTime, inputClass, primaryButton, secondaryButton } from './crmUi';
 
 // Ficha do contato (painel na direita): dados, cards, tarefas, compras e linha do tempo.
@@ -23,7 +25,9 @@ export default function CrmContactDrawer({ data, contactId, actions, onClose }: 
   onClose: () => void;
 }) {
   const contact = data.contacts.find(item => item.id === contactId);
-  const [tab, setTab] = useState<'cards' | 'tarefas' | 'compras' | 'historico'>('cards');
+  const [tab, setTab] = useState<'cards' | 'tarefas' | 'compras' | 'cashback' | 'historico'>('cards');
+  // null = migration 20261225 nao aplicada (aba escondida); linked false = sem cadastro de cliente.
+  const [cashback, setCashback] = useState<(CashbackSummary & { linked: boolean }) | null>(null);
   const [activities, setActivities] = useState<CrmActivity[]>([]);
   const [purchases, setPurchases] = useState<CrmPurchase[] | null>(null);
   const [note, setNote] = useState('');
@@ -37,6 +41,7 @@ export default function CrmContactDrawer({ data, contactId, actions, onClose }: 
       const [timeline, bought] = await Promise.all([listCrmActivities(contactId), getCrmContactPurchases(contactId)]);
       setActivities(timeline);
       setPurchases(bought);
+      setCashback(await getCrmContactCashback(contactId).catch(() => null));
     } catch (err) {
       setError(errorText(err));
     }
@@ -111,7 +116,7 @@ export default function CrmContactDrawer({ data, contactId, actions, onClose }: 
         </div>
 
         <div className="flex gap-1 border-b border-slate-200 px-3">
-          {([['cards', `Cards (${deals.length})`], ['tarefas', `Tarefas (${tasks.filter(task => !task.doneAt).length})`], ['compras', `Compras (${contact.purchases})`], ['historico', 'Histórico']] as const).map(([id, label]) => (
+          {([['cards', `Cards (${deals.length})`], ['tarefas', `Tarefas (${tasks.filter(task => !task.doneAt).length})`], ['compras', `Compras (${contact.purchases})`], ...(cashback ? [['cashback', 'Cashback']] as const : []), ['historico', 'Histórico']] as const).map(([id, label]) => (
             <button key={id} type="button" onClick={() => setTab(id)} className={`border-b-2 px-3 py-2 text-sm font-semibold ${tab === id ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}>{label}</button>
           ))}
         </div>
@@ -159,6 +164,12 @@ export default function CrmContactDrawer({ data, contactId, actions, onClose }: 
               })}
               {tasks.length === 0 && <p className="text-sm text-slate-400">Nenhuma tarefa.</p>}
             </div>
+          )}
+
+          {tab === 'cashback' && cashback && (
+            cashback.linked
+              ? <CashbackPanel summary={cashback} compact />
+              : <p className="text-sm text-slate-500">Este contato ainda não tem cadastro de cliente (CPF/CNPJ). O cashback aparece depois da primeira compra identificada no PDV.</p>
           )}
 
           {tab === 'compras' && (

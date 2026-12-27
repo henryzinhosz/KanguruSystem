@@ -23,7 +23,7 @@ import {
 import { terminalAuth } from '../services/supabase/auth';
 import ValueInput, { formatValueText, parseValueText } from './ValueInput';
 import { formatCpf, printReservationVoucher, type ReservationVoucherData } from './reservationVoucher';
-import { documentLabel, isValidCpf, maskCpf } from './cpf';
+import { documentLabel, isDocumentComplete, isValidDocument, maskDocument } from './cpf';
 import { CustomerFormModal, CustomerPickerModal } from './CustomerModals';
 import { WarrantyPanel } from './WarrantyPanel';
 import type { PosCustomer } from '../services/supabase/customers';
@@ -59,6 +59,7 @@ import type { QuoteConversion } from '../services/supabase/quotes';
 import { deliverWorkOrder, getWorkOrder } from '../services/supabase/workOrders';
 import { printWorkOrder } from './workOrderPrint';
 import { getCustomerCreditBalance } from '../services/supabase/returns';
+import { getPosCashback, type PosCashback } from '../services/supabase/cashback';
 import { searchPosCustomers } from '../services/supabase/customers';
 import { setUpdateAllowed } from './UpdateNotice';
 import { getVersion } from '@tauri-apps/api/app';
@@ -167,6 +168,7 @@ const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   DEBITO: 'Débito',
   VOUCHER: 'Vale-troca',
   CREDIARIO: 'Crediário',
+  CASHBACK: 'Cashback',
 };
 
 interface CartItem extends PosCatalogItem {
@@ -238,7 +240,7 @@ function errorMessage(error: unknown): string {
     return 'A soma das formas de pagamento não confere com o total da venda.';
   }
   if (message.includes('Customer CPF is required')) {
-    return 'Informe um CPF válido do cliente para registrar a reserva.';
+    return 'Informe um CPF ou CNPJ válido do cliente para registrar a reserva.';
   }
   if (message.includes('Insufficient physical stock for reserved product') || /Product .+ was not found in inventory/.test(message)) {
     return 'O produto desta reserva ainda não chegou no estoque da loja. Dê entrada no estoque antes de entregar.';
@@ -496,6 +498,7 @@ export function App() {
   // Troca/devolucao (2.9): venda aberta no modal e saldo de vale-troca do cliente da venda.
   const [returnSaleId, setReturnSaleId] = useState<string | null>(null);
   const [customerCredit, setCustomerCredit] = useState(0);
+  const [customerCashback, setCustomerCashback] = useState<PosCashback | null>(null);
   // Modo offline: cliente digitado sem internet (CPF + nome).
   const [offlineCustomerOpen, setOfflineCustomerOpen] = useState(false);
   // Menu inicial (2.10): consulta de produto, versao do app e numero da abertura na barra.
@@ -1201,6 +1204,10 @@ export function App() {
       setMessage('Vale-troca não pode ser usado sem internet (o saldo é conferido no servidor).');
       return;
     }
+    if (applied.some((line) => line.paymentMethod === 'CASHBACK')) {
+      setMessage('Cashback não pode ser usado sem internet (o saldo é conferido no servidor).');
+      return;
+    }
     const items: OfflineSaleItem[] = cart.map((item) => ({
       itemType: item.itemType,
       ...(item.itemType === 'SERVICE' ? { serviceId: item.id } : { productId: item.id }),
@@ -1648,6 +1655,25 @@ export function App() {
     setPaymentLines([{ paymentMethod: 'VOUCHER', amount }, ...others]);
   }
 
+  // Cashback do CRM como forma de pagamento: cobre o que falta, ate o saldo e o limite da loja
+  // (porcentagem da compra). O banco confere de novo ao gravar.
+  function cashbackUsable(): number {
+    if (!customerCashback) return 0;
+    const limit = Math.floor(grossAmount * customerCashback.maxUsePercent) / 100;
+    return Math.max(0, Math.round(Math.min(customerCashback.balance, limit) * 100) / 100);
+  }
+
+  function applyCustomerCashback() {
+    const others = paymentLines.filter((line) => line.paymentMethod !== 'CASHBACK');
+    const othersTotal = others.reduce((sum, line) => sum + line.amount, 0);
+    const amount = Math.round(Math.min(cashbackUsable(), Math.max(0, grossAmount - othersTotal)) * 100) / 100;
+    if (amount <= 0) {
+      setMessage(cashbackUsable() <= 0 ? 'Nada de cashback pode ser usado nesta compra.' : 'As formas de pagamento já cobrem o total da venda.');
+      return;
+    }
+    setPaymentLines([{ paymentMethod: 'CASHBACK', amount }, ...others]);
+  }
+
   async function printVoucher(data: ReservationVoucherData) {
     printReservationVoucher(data, await loadStoreProfile());
   }
@@ -1729,14 +1755,7 @@ export function App() {
 
   function fillReservationCustomer(customer: PosCustomer) {
     setReservationCustomerName(customer.name);
-    if (documentLabel(customer.cpf) === 'CNPJ') {
-      // Reserva ainda so aceita CPF (etapa 2 do CNPJ).
-      setReservationCustomerCpf('');
-      setReservationCustomerPhone(customer.phone);
-      setMessage('A reserva ainda precisa de CPF: este cliente é empresa (CNPJ). Digite o CPF do responsável.');
-      return;
-    }
-    setReservationCustomerCpf(maskCpf(customer.cpf));
+    setReservationCustomerCpf(maskDocument(customer.cpf));
     setReservationCustomerPhone(customer.phone);
   }
 
@@ -1747,8 +1766,8 @@ export function App() {
       setMessage('Informe o código do vendedor que está fazendo a reserva.');
       return;
     }
-    if (!isValidCpf(reservationCustomerCpf)) {
-      setMessage('Informe um CPF válido do cliente para registrar a reserva.');
+    if (!isValidDocument(reservationCustomerCpf)) {
+      setMessage('Informe um CPF ou CNPJ válido do cliente para registrar a reserva.');
       return;
     }
     setBusy(true);
@@ -1972,6 +1991,14 @@ export function App() {
     }
     getCustomerCreditBalance(saleCustomer.cpf).then(setCustomerCredit).catch(() => setCustomerCredit(0));
   }, [saleCustomer, screen]);
+
+  useEffect(() => {
+    if (!saleCustomer || offlineNow) {
+      setCustomerCashback(null);
+      return;
+    }
+    getPosCashback(saleCustomer.cpf).then(setCustomerCashback).catch(() => setCustomerCashback(null));
+  }, [saleCustomer, screen, offlineNow]);
 
   // Contingencia: acompanha as NFC-e emitidas com a Sefaz fora do ar (ao abrir e a cada 10 min).
   useEffect(() => {
@@ -3067,7 +3094,7 @@ export function App() {
                   customerName={reservationCustomerName}
                   customerPhone={reservationCustomerPhone}
                   customerCpf={reservationCustomerCpf}
-                  onCustomerCpf={(value) => setReservationCustomerCpf(maskCpf(value))}
+                  onCustomerCpf={(value) => setReservationCustomerCpf(maskDocument(value))}
                   hasBackorder={cartHasBackorder}
                   expiresOn={reservationExpiresOn}
                   deposit={reservationDeposit}
@@ -3099,7 +3126,7 @@ export function App() {
                   className="primary-action finish-button"
                   type="submit"
                   form="new-reservation-form"
-                  disabled={busy || cart.length === 0 || reservationDepositAmount > grossAmount || !reservationSeller || !isValidCpf(reservationCustomerCpf)}
+                  disabled={busy || cart.length === 0 || reservationDepositAmount > grossAmount || !reservationSeller || !isValidDocument(reservationCustomerCpf)}
                 >
                   <ClipboardList size={20} />
                   {busy ? 'Registrando...' : 'Confirmar reserva'}
@@ -3126,6 +3153,18 @@ export function App() {
                       <div className="sale-customer-credit">
                         <small>Vale-troca disponível: {currency.format(customerCredit)}</small>
                         <button className="text-action" type="button" disabled={busy || grossAmount <= 0} onClick={applyCustomerCredit}>Usar vale-troca</button>
+                      </div>
+                    )}
+                    {customerCashback && (customerCashback.balance > 0 || customerCashback.pending > 0) && (
+                      <div className="sale-customer-credit">
+                        <small>
+                          Cashback disponível: {currency.format(customerCashback.balance)} (até {customerCashback.maxUsePercent.toLocaleString('pt-BR')}% da compra)
+                          {customerCashback.pending > 0 && <> · a liberar: {currency.format(customerCashback.pending)}{customerCashback.nextReleaseAt ? ` em ${new Date(customerCashback.nextReleaseAt).toLocaleDateString('pt-BR')}` : ''}</>}
+                          {customerCashback.expiringSoon > 0 && <> · vence em breve: {currency.format(customerCashback.expiringSoon)}</>}
+                        </small>
+                        {customerCashback.balance > 0 && (
+                          <button className="text-action" type="button" disabled={busy || grossAmount <= 0 || cashbackUsable() <= 0} onClick={applyCustomerCashback}>Usar cashback</button>
+                        )}
                       </div>
                     )}
                   </div>
@@ -3337,8 +3376,8 @@ function ReservationFields({
   onPaymentMethod,
 }: ReservationFieldsProps) {
   const depositAmount = valueAsNumber(deposit);
-  const cpfComplete = customerCpf.replace(/\D/g, '').length === 11;
-  const cpfValid = isValidCpf(customerCpf);
+  const cpfComplete = isDocumentComplete(customerCpf);
+  const cpfValid = isValidDocument(customerCpf);
   return (
     <>
       <p className="modal-copy">
@@ -3355,9 +3394,9 @@ function ReservationFields({
         <input required maxLength={160} value={customerName} onChange={(event) => onCustomerName(event.target.value)} />
       </label>
       <label>
-        CPF do cliente
-        <input required inputMode="numeric" placeholder="000.000.000-00" value={customerCpf} onChange={(event) => onCustomerCpf(event.target.value)} />
-        {cpfComplete && !cpfValid && <small className="field-error">CPF inválido. Confira os números.</small>}
+        CPF ou CNPJ do cliente
+        <input required inputMode="numeric" placeholder="CPF ou CNPJ" value={customerCpf} onChange={(event) => onCustomerCpf(event.target.value)} />
+        {cpfComplete && !cpfValid && <small className="field-error">{documentLabel(customerCpf)} inválido. Confira os números.</small>}
       </label>
       <label>
         Telefone (opcional)
@@ -3506,7 +3545,7 @@ function PaymentLinesEditor({ lines, total, totalLabel, busy, cardFees, onChange
                 onChange={(event) =>
                   updateLine(index, { paymentMethod: event.target.value as PaymentMethod, installments: 1, passFee: false })}
               >
-                {(Object.keys(PAYMENT_METHOD_LABELS) as PaymentMethod[]).map((method) => (
+                {(Object.keys(PAYMENT_METHOD_LABELS) as PaymentMethod[]).filter((method) => method !== 'CASHBACK' || line.paymentMethod === 'CASHBACK').map((method) => (
                   <option key={method} value={method}>
                     {PAYMENT_METHOD_LABELS[method]}
                   </option>

@@ -77,7 +77,7 @@ export interface ReturnLineInput {
 }
 
 export type SaleReturnResult =
-  | { status: 'OK'; returnId: string; returnNumber: number; totalAmount: number; creditId: string | null; needsFiscalNote: boolean }
+  | { status: 'OK'; returnId: string; returnNumber: number; totalAmount: number; creditId: string | null; needsFiscalNote: boolean; cashbackRestored: number }
   | { status: 'PASSWORD_REQUIRED'; outOfPeriod: boolean }
   | { status: 'INVALID_PASSWORD'; remainingAttempts: number }
   | { status: 'LOCKED'; lockedUntil: string }
@@ -111,6 +111,8 @@ export async function processSaleReturn(input: {
         totalAmount: Number(row.totalAmount),
         creditId: (row.creditId as string | null) ?? null,
         needsFiscalNote: row.needsFiscalNote === true,
+        // Parte paga com cashback que voltou como cashback (20261225); ja descontada do total.
+        cashbackRestored: Number(row.cashbackRestored ?? 0),
       };
     case 'PASSWORD_REQUIRED':
       return { status: 'PASSWORD_REQUIRED', outOfPeriod: row.outOfPeriod === true };

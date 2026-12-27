@@ -136,7 +136,8 @@ export interface FinancialSummary {
   fees: number;            // taxas de pagamento
   expenses: number;        // despesas lancadas no Financeiro
   otherIncome: number;     // outras receitas (contas a receber: so a parte que e lucro)
-  operatingProfit: number; // lucro bruto - taxas - despesas + outras receitas
+  cashback: number;        // cashback do CRM usado como pagamento (custo da loja, 20261225)
+  operatingProfit: number; // lucro bruto - taxas - despesas - cashback + outras receitas
   salesCount: number;
   salesMissingCost: number;
 }
@@ -145,7 +146,12 @@ export const completedSales = (sales: Sale[]) => sales.filter(sale => sale.statu
 
 // Trocas/devolucoes (2.9): descontam o valor devolvido e o custo que voltou ao estoque.
 // Simplificacao: contam no periodo da venda (nao na data da devolucao).
-export const saleReturnedAmount = (sale: Sale) => (sale.returns || []).reduce((sum, item) => sum + item.totalAmount, 0);
+// Valor da devolucao = o que saiu para o cliente + a parte paga com cashback que voltou como cashback.
+export const saleReturnedAmount = (sale: Sale) => (sale.returns || []).reduce((sum, item) => sum + item.totalAmount + (item.cashbackAmount ?? 0), 0);
+// Cashback usado na venda que ficou de fato gasto (sem o que voltou ao cliente nas devolucoes).
+export const saleCashbackUsed = (sale: Sale) => Math.max(0,
+  (sale.payments || []).filter(line => line.paymentMethod === 'CASHBACK').reduce((sum, line) => sum + line.amount, 0)
+  - (sale.returns || []).reduce((sum, item) => sum + (item.cashbackAmount ?? 0), 0));
 const saleReturnedCost = (sale: Sale) => (sale.returns || []).reduce((sum, item) => sum + item.costBack, 0);
 
 // "Outras receitas" (contas a receber, migration 20261208): data do recebimento e a parte que e lucro.
@@ -162,10 +168,12 @@ export function summarize(sales: Sale[], expenses: Expense[], otherIncome: Other
   let revenue = 0;
   let cost = 0;
   let fees = 0;
+  let cashback = 0;
   let salesMissingCost = 0;
   sales.forEach(sale => {
     revenue += sale.grossAmount - saleReturnedAmount(sale);
     fees += sale.feeAmount;
+    cashback += saleCashbackUsed(sale);
     const info = saleCost(sale);
     cost += info.cost - saleReturnedCost(sale);
     if (info.missing) salesMissingCost += 1;
@@ -180,7 +188,8 @@ export function summarize(sales: Sale[], expenses: Expense[], otherIncome: Other
     fees,
     expenses: expenseTotal,
     otherIncome: otherIncomeTotal,
-    operatingProfit: grossProfit - fees - expenseTotal + otherIncomeTotal,
+    cashback,
+    operatingProfit: grossProfit - fees - expenseTotal - cashback + otherIncomeTotal,
     salesCount: sales.length,
     salesMissingCost,
   };

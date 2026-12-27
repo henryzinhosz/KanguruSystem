@@ -139,7 +139,7 @@ const MOVEMENT_LABELS: Record<string, string> = {
 
 const FIELD_LABELS: Record<string, string> = {
   name: 'Nome', sku: 'Código', sell_price: 'Preço de venda', cost_price: 'Custo padrão',
-  max_discount_percent: 'Desconto máximo (%)', min_stock: 'Estoque mínimo', category: 'Categoria',
+  max_discount_percent: 'Desconto máximo (%)', cashback_percent: 'Cashback (%)', min_stock: 'Estoque mínimo', category: 'Categoria',
   brand: 'Marca', ncm: 'NCM', cest: 'CEST', origin: 'Origem', cst: 'CST', csosn: 'CSOSN',
   icms_rate: 'ICMS (%)', icms_reduction: 'Redução ICMS (%)', total_tax_percent: 'Total de tributos (%)',
   warranty_days: 'Garantia (dias)', warranty_months: 'Garantia (meses)', is_serialized: 'Com serial',
